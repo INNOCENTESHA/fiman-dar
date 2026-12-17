@@ -14,6 +14,13 @@ on:
       scenarios:
         description: "24 h rainfall totals in mm, comma separated (blank = config)"
         required: false
+      run_hours:
+        description: "Simulated hours (blank = config); for quick tests"
+        required: false
+      verbose:
+        description: "Print LISFLOOD-FP's own log"
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: write
@@ -57,6 +64,8 @@ jobs:
         run: |
           args=""
           if [ -n "${{ github.event.inputs.scenarios }}" ]; then args="--scenarios ${{ github.event.inputs.scenarios }}"; fi
+          if [ -n "${{ github.event.inputs.run_hours }}" ]; then args="$args --run-hours ${{ github.event.inputs.run_hours }}"; fi
+          if [ "${{ github.event.inputs.verbose }}" = "true" ]; then args="$args --verbose"; fi
           python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir web/data/model $args > /dev/null
           python - <<'PY'
           import json

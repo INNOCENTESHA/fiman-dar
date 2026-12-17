@@ -166,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scenarios", help="comma-separated 24 h totals in mm (default: config)")
     p.add_argument("--verbose", action="store_true", help="print LISFLOOD-FP's own log")
     p.add_argument("--run-hours", type=float, help="override the simulated duration (for quick tests)")
+    p.add_argument("--max-minutes", type=float, default=45.0,
+                   help="stop a scenario that runs longer than this (wall clock)")
     args = p.parse_args(argv)
 
     cfg = config.load_yaml(config.CONFIG_DIR / "models.yaml")
@@ -178,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     binary = Path(args.bin) if args.bin else build_lisflood(cfg, work)
 
+    print(f"[{time.strftime('%H:%M:%S')}] loading terrain and land cover", file=sys.stderr, flush=True)
     dem, affine, wc = load_inputs(cfg)
     res = float(lc["resolution_m"])
     sea = ~np.isfinite(dem) | (dem <= lc["sea_level_m"])
@@ -211,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"buildings skipped: {exc}", file=sys.stderr)
         b_rc = None
 
+    print(f"[{time.strftime('%H:%M:%S')}] buildings ready", file=sys.stderr, flush=True)
     hotspots = []
     for h in aoi.get("hotspots", []):
         hc, hr = inv * to_grid(h["lon"], h["lat"])
@@ -229,8 +233,15 @@ def main(argv: list[str] | None = None) -> int:
                                                        lc["infiltration_mm_h"] / 1000 / 3600))
         t0 = time.time()
         cmd = [str(binary.resolve())] + (["-v"] if args.verbose else []) + [f"{name}.par"]
-        proc = subprocess.run(cmd, cwd=run_dir,
-                              capture_output=True, text=True)
+        print(f"[{time.strftime('%H:%M:%S')}] running {name}", file=sys.stderr, flush=True)
+        try:
+            proc = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True,
+                                  timeout=args.max_minutes * 60)
+        except subprocess.TimeoutExpired as exc:
+            tail = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            print(f"{name} stopped after {args.max_minutes} min; LISFLOOD-FP log tail:\n{tail[-3000:]}",
+                  file=sys.stderr, flush=True)
+            continue
         took = round(time.time() - t0)
         mass = run_dir / "out" / f"{name}.mass"
         if mass.exists():

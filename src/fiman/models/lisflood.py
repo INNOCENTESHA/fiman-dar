@@ -162,10 +162,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", default="/tmp/fiman-lisflood")
     p.add_argument("--out-dir", required=True)
     p.add_argument("--scenarios", help="comma-separated 24 h totals in mm (default: config)")
+    p.add_argument("--verbose", action="store_true", help="print LISFLOOD-FP's own log")
+    p.add_argument("--run-hours", type=float, help="override the simulated duration (for quick tests)")
     args = p.parse_args(argv)
 
     cfg = config.load_yaml(config.CONFIG_DIR / "models.yaml")
     lc = cfg["lisflood"]
+    if args.run_hours:
+        lc["run_hours"] = args.run_hours
     aoi = config.load_aoi("dar_es_salaam")
     work, out = Path(args.work), Path(args.out_dir)
     work.mkdir(parents=True, exist_ok=True)
@@ -219,14 +223,20 @@ def main(argv: list[str] | None = None) -> int:
         name = f"rain_{int(total)}mm"
         rates = hyetograph(total, lc["storm_hours"], lc["peak_hour"], lc["peak_width_h"])
         (run_dir / f"{name}.rain").write_text(rain_file(rates, lc["run_hours"]))
-        (run_dir / f"{name}.par").write_text(par_file(name, int(lc["run_hours"] * 3600),
+        (run_dir / f"{name}.par").write_text(par_file(name, int(float(lc["run_hours"]) * 3600),
                                                        lc["infiltration_mm_h"] / 1000 / 3600))
         t0 = time.time()
-        proc = subprocess.run([str(binary.resolve()), f"{name}.par"], cwd=run_dir,
+        cmd = [str(binary.resolve())] + (["-v"] if args.verbose else []) + [f"{name}.par"]
+        proc = subprocess.run(cmd, cwd=run_dir,
                               capture_output=True, text=True)
         took = round(time.time() - t0)
+        mass = run_dir / "out" / f"{name}.mass"
+        if mass.exists():
+            print("mass balance (last lines):\n" + "".join(mass.read_text().splitlines(True)[-3:]),
+                  file=sys.stderr)
+        if proc.returncode != 0 or args.verbose:
+            print(proc.stdout[-4000:], proc.stderr[-2000:], file=sys.stderr)
         if proc.returncode != 0:
-            print(proc.stdout[-3000:], proc.stderr[-3000:], file=sys.stderr)
             raise RuntimeError(f"LISFLOOD-FP failed for {name}")
         depth = read_asc(run_dir / "out" / f"{name}.max")
         depth[sea] = np.nan

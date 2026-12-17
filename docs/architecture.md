@@ -31,6 +31,8 @@ data is kept on a personal computer.
   wettest 24 h across upper, middle and lower catchment points.
 - `src/fiman/alerts/dispatch.py`: combines the flood map (if a scene is under 3 days old) and the
   forecast, prepares CAP + SMS, and sends after approval in the `alerts` environment.
+- `supabase/functions/ussd/`: Swahili USSD menu (sign up by area, report flood depth,
+  unsubscribe). Menu logic in `menu.ts` is pure and unit-tested.
 - `supabase/functions/ingest-reading/`: authenticated endpoint for gauge readings.
 - `supabase/migrations/`: database schema with public read access (open data) and
   service-role-only writes.
@@ -52,4 +54,4 @@ with TMA and the Wami/Ruvu Basin Water Board, and every CAP message stays at sta
 3. Add observed rainfall (GPM IMERG, TMA gauges) next to the forecast check.
 4. Install the first gauges at Jangwani and Kigogo, reporting to the `ingest-reading` function,
    and add water level to the alert assessment.
-5. Resident sign-up for SMS alerts (USSD / web) stored in Supabase instead of a secret list.
+5. Show verified community reports on the public map.

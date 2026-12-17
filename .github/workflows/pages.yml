@@ -1,9 +1,13 @@
 # Publishes the public flood map (web/) to GitHub Pages: free, open, cloud-hosted.
+# Every 3 hours it refreshes the rainfall forecast shown on the map.
+# One-time setup: Settings -> Pages -> Source: GitHub Actions.
 name: Public map
 on:
   push:
     branches: [main]
-    paths: ["web/**"]
+    paths: ["web/**", "src/fiman/forecast.py", "config/**", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "40 */3 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,11 +19,19 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Refresh rainfall forecast
+        run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

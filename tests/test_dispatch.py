@@ -59,6 +59,14 @@ def test_send_marks_exercise_sms(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     result = dispatch.send({"sms": "ONYO", "status": "Exercise", "zone": "z", "level": "warning",
                             "cap_xml": "<x/>"})
-    assert result["sms"] == {"ok": True}
+    assert result["sms"] == [{"ok": True}] and result["recipients"] == 2
     assert sent["recipients"] == ["+255700000001", "+255700000002"]
     assert sent["message"].startswith("[ZOEZI/EXERCISE]")
+
+
+def test_residents_only_get_actual_alerts(monkeypatch):
+    monkeypatch.setenv("AT_RECIPIENTS", "+255700000001")
+    monkeypatch.setattr(dispatch, "subscribers", lambda zone: ["+255711111111", "+255700000001"])
+    base = {"zone": "msimbazi_lower"}
+    assert dispatch.recipients_for({**base, "status": "Exercise"}) == ["+255700000001"]
+    assert dispatch.recipients_for({**base, "status": "Actual"}) == ["+255700000001", "+255711111111"]

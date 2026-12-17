@@ -70,15 +70,45 @@ def prepare(decision: dict, flood: dict | None, zone_id: str, status: str, now: 
             "sms": messages.sms_text(level["code"], short_zone), "cap_xml": xml}
 
 
+SMS_BATCH = 500
+
+
+def subscribers(zone_id: str) -> list[str]:
+    """Phone numbers of active residents signed up for this zone (Supabase)."""
+    url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
+    if not (url and key):
+        return []
+    import requests
+
+    resp = requests.get(
+        f"{url}/rest/v1/subscribers",
+        params={"select": "phone", "zone_id": f"eq.{zone_id}", "active": "eq.true"},
+        headers={"apikey": key, "Authorization": f"Bearer {key}"},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return [row["phone"] for row in resp.json()]
+
+
+def recipients_for(alert: dict) -> list[str]:
+    """Officials from AT_RECIPIENTS, plus signed-up residents once alerts are Actual.
+
+    Residents only receive real alerts: exercises go to the official list alone.
+    """
+    officials = [r.strip() for r in os.environ.get("AT_RECIPIENTS", "").split(",") if r.strip()]
+    residents = subscribers(alert["zone"]) if alert["status"] == "Actual" else []
+    return list(dict.fromkeys(officials + residents))
+
+
 def send(alert: dict) -> dict:
-    """Send SMS to the recipient list and record the alert in Supabase if configured."""
+    """Send SMS to officials and subscribers, and record the alert in Supabase if configured."""
     from fiman.alerts.sms import send_sms
 
-    recipients = [r.strip() for r in os.environ.get("AT_RECIPIENTS", "").split(",") if r.strip()]
-    result: dict = {"sms": None, "database": None}
-    if recipients:
-        sms = alert["sms"] if alert["status"] == "Actual" else f"[ZOEZI/EXERCISE] {alert['sms']}"
-        result["sms"] = send_sms(recipients, sms)
+    recipients = recipients_for(alert)
+    result: dict = {"sms": [], "recipients": len(recipients), "database": None}
+    sms = alert["sms"] if alert["status"] == "Actual" else f"[ZOEZI/EXERCISE] {alert['sms']}"
+    for i in range(0, len(recipients), SMS_BATCH):
+        result["sms"].append(send_sms(recipients[i:i + SMS_BATCH], sms))
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
     if url and key:
         import requests

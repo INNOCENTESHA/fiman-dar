@@ -48,11 +48,12 @@ rain_points:
   - {name: Mkuranga,             lon: 39.20, lat: -7.12}
 # Virtual river gauges (GloFAS model discharge, about 5 km cells, via Open-Meteo; no key).
 # Small urban rivers are only roughly resolved: replace with real gauges as they come online.
-# Each gauge is snapped to the wettest model cell within snap_cells (default 1, about 5 km).
+# A gauge with snap_cells is moved to the wettest model cell within that many cells (5 km each);
+# use it only where the mapped point misses the river, as it can jump to a neighbouring river.
 gauges:
   - {id: msimbazi-jangwani,  name: Msimbazi at Jangwani,  lon: 39.2655, lat: -6.8125, kind: virtual}
   - {id: msimbazi-kinyerezi, name: Msimbazi at Kinyerezi, lon: 39.18,   lat: -6.86,   kind: virtual}
-  - {id: mbezi-beach,        name: Mbezi at Mbezi Beach,  lon: 39.205,  lat: -6.725,  kind: virtual}
+  - {id: mbezi-beach,        name: Mbezi at Mbezi Beach,  lon: 39.205,  lat: -6.725,  kind: virtual, snap_cells: 1}
   - {id: mpiji-bunju,        name: Mpiji at Bunju,        lon: 39.07,   lat: -6.58,   kind: virtual}
   - {id: mzinga-mbagala,     name: Mzinga at Mbagala,     lon: 39.27,   lat: -6.90,   kind: virtual}
   - {id: ruvu-mlandizi,      name: Ruvu at Mlandizi,      lon: 38.74,   lat: -6.71,   kind: virtual, snap_cells: 3}

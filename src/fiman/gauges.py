@@ -113,7 +113,7 @@ GRID_DEG = 0.05  # GloFAS v4 cell size
 
 def candidates(g: dict) -> list[tuple[float, float]]:
     """Model cells around a gauge (lat, lon), searched to find the main river channel."""
-    n = int(g.get("snap_cells", 1))
+    n = int(g.get("snap_cells", 0))
     return [(round(g["lat"] + i * GRID_DEG, 4), round(g["lon"] + j * GRID_DEG, 4))
             for i in range(-n, n + 1) for j in range(-n, n + 1)]
 

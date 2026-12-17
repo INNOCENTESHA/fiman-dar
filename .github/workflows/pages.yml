@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -32,6 +32,20 @@ jobs:
       - run: pip install -e ".[open-data]"
       - name: Refresh rainfall forecast
         run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
+      - name: River gauges
+        continue-on-error: true
+        run: python -m fiman.gauges --out web/data/gauges.json > /dev/null
+      # "What if" inundation library: rebuilt only when its code or settings change.
+      - name: Restore inundation library
+        id: library-cache
+        uses: actions/cache@v4
+        with:
+          path: web/data/library
+          key: library-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/msimbazi.yaml') }}
+      - name: Build inundation library
+        if: steps.library-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: python -m fiman.library --out-dir web/data/library > /dev/null
       # Satellite flood map (open data, no account). Only reprocessed when a new
       # Sentinel-1 scene arrives; otherwise the cached result is reused.
       - name: Newest Sentinel-1 scene

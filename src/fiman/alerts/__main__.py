@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--bucket", default=os.environ.get("FIMAN_GCS_BUCKET"))
     a.add_argument("--flood-summary", help="path or gs:// URL (default: bucket latest)")
     a.add_argument("--forecast", help="path or gs:// URL (default: bucket latest)")
+    a.add_argument("--gauges", help="gauges.json from fiman.gauges (optional)")
     a.add_argument("--status", default=os.environ.get("CAP_STATUS", "Exercise"),
                    choices=["Exercise", "Test", "Actual"])
     a.add_argument("--out", required=True, help="directory for alert.json and alert.xml")
@@ -39,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         bucket_path and f"{bucket_path}/flood/{args.aoi}/latest.json"))
     forecast = dispatch.read_json(args.forecast or (
         bucket_path and f"{bucket_path}/forecast/{args.aoi}/latest.json"))
-    decision = dispatch.decide(flood, forecast, now)
+    decision = dispatch.decide(flood, forecast, now, dispatch.read_json(args.gauges))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if decision["level"]:

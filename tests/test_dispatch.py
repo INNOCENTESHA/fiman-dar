@@ -70,3 +70,8 @@ def test_residents_only_get_actual_alerts(monkeypatch):
     base = {"zone": "msimbazi_lower"}
     assert dispatch.recipients_for({**base, "status": "Exercise"}) == ["+255700000001"]
     assert dispatch.recipients_for({**base, "status": "Actual"}) == ["+255700000001", "+255711111111"]
+
+
+def test_gauge_level_can_raise_the_alert():
+    d = dispatch.decide(None, {"alert_level": "watch"}, NOW, {"alert_level": "evacuate"})
+    assert d["level"] == "evacuate" and d["gauge_level"] == "evacuate"

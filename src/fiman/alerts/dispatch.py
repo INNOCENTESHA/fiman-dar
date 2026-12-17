@@ -45,14 +45,19 @@ def flood_is_recent(summary: dict, now: dt.datetime) -> bool:
     return now - newest <= MAX_SCENE_AGE
 
 
-def decide(flood: dict | None, forecast: dict | None, now: dt.datetime) -> dict:
+def decide(flood: dict | None, forecast: dict | None, now: dt.datetime,
+           gauges: dict | None = None) -> dict:
     flood_level = flood.get("alert_level") if flood and flood_is_recent(flood, now) else None
     forecast_level = forecast.get("alert_level") if forecast else None
-    return {
-        "level": highest(flood_level, forecast_level),
+    gauge_level = gauges.get("alert_level") if gauges else None
+    out = {
+        "level": highest(flood_level, forecast_level, gauge_level),
         "flood_level": flood_level,
         "forecast_level": forecast_level,
     }
+    if gauges is not None:
+        out["gauge_level"] = gauge_level
+    return out
 
 
 def prepare(decision: dict, flood: dict | None, zone_id: str, status: str, now: dt.datetime) -> dict:

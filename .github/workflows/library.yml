@@ -1,0 +1,23 @@
+# Build the stage-based inundation library on demand (the "Public map" workflow also builds
+# it automatically when the code or config changes). Results are in the run artifact.
+name: Inundation library
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[open-data]"
+      - run: python -m fiman.library --out-dir "$RUNNER_TEMP/library"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: library
+          path: ${{ runner.temp }}/library

@@ -23,10 +23,12 @@ lives on anyone's personal computer.
 | Sensor data endpoint | Supabase Edge Function | ✅ (needs project) |
 | Public map (Swahili/English) with live rainfall forecast, refreshed every 3 hours | Leaflet + OpenStreetMap on GitHub Pages | ✅ |
 | Resident sign-up and flood reports by USSD | Supabase Edge Function + Africa's Talking | ✅ (needs accounts) |
-| Hydraulic scenario library (LISFLOOD-FP) | cloud runners | planned |
+| "What if" inundation library (8 water levels, 0.5 to 5 m) with flooded buildings, roads, schools and clinics from OpenStreetMap, like NC FIMAN's map libraries | GitHub Actions (HAND from Copernicus GLO-30), shown on the public map with a slider | ✅ |
+| River gauges with NC FIMAN-style ratings (Normal, Monitor, Minor, Moderate, Major), trend and 7-day forecast peak | GloFAS virtual gauges via Open-Meteo, on the map and feeding alerts | ✅ |
+| Hydraulic scenario library (LISFLOOD-FP or HEC-RAS 2D) | cloud runners | planned |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
 
-See [docs/architecture.md](docs/architecture.md) for the full design.
+See [docs/architecture.md](docs/architecture.md) for the full design, and [docs/case-studies.md](docs/case-studies.md) for what we borrowed from NC FIMAN and other flood warning systems.
 
 ## Flood mapping method
 

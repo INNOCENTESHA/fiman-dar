@@ -33,17 +33,18 @@ jobs:
         with:
           path: web/data/library
           key: library-full-${{ steps.hash.outputs.v }}
+          restore-keys: library-full-${{ steps.hash.outputs.v }}-
           lookup-only: true
       - uses: actions/setup-python@v5
-        if: steps.have.outputs.cache-hit != 'true'
+        if: steps.have.outputs.cache-matched-key == ''
         with:
           python-version: "3.12"
           cache: pip
-      - if: steps.have.outputs.cache-hit != 'true'
+      - if: steps.have.outputs.cache-matched-key == ''
         run: pip install -e ".[open-data]"
       - name: Build
         id: build
-        if: steps.have.outputs.cache-hit != 'true'
+        if: steps.have.outputs.cache-matched-key == ''
         run: |
           python -m fiman.library --out-dir web/data/library > /dev/null
           if python -c "import json,sys; sys.exit(0 if json.load(open('web/data/library/library.json'))['impacts_source'] else 1)"; then

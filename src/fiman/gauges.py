@@ -104,7 +104,7 @@ def worst_alert(gauges: list[dict]) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.gauges", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="msimbazi")
+    p.add_argument("--aoi", default="dar_es_salaam")
     p.add_argument("--out", help="write gauges.json here")
     args = p.parse_args(argv)
     aoi = config.load_aoi(args.aoi)

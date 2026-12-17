@@ -1,4 +1,7 @@
-"""Height Above Nearest Drainage (HAND) for one basin, using pysheds (D8 routing)."""
+"""Height Above Nearest Drainage (HAND) using pysheds (D8 routing).
+
+Either for one basin draining to an outlet, or for every river in a region (outlet=None).
+"""
 
 from __future__ import annotations
 
@@ -8,9 +11,12 @@ if not hasattr(np, "in1d"):  # pysheds 0.5 still calls np.in1d, removed in NumPy
     np.in1d = np.isin
 
 
-def compute(dem: np.ndarray, affine, crs: str, outlet_xy: tuple[float, float],
+def compute(dem: np.ndarray, affine, crs: str, outlet_xy: tuple[float, float] | None,
             resolution_m: float, outlet_snap_min_area_km2: float, stream_min_area_km2: float) -> dict:
-    """Return HAND (NaN outside the basin), the basin mask, stream mask and accumulation."""
+    """Return HAND (NaN outside the area), the area mask, stream mask and accumulation.
+
+    With an outlet, the area is the basin upstream of it; without, all land in the grid.
+    """
     import pyproj
     from pysheds.grid import Grid
     from pysheds.sview import Raster, ViewFinder
@@ -26,9 +32,13 @@ def compute(dem: np.ndarray, affine, crs: str, outlet_xy: tuple[float, float],
     acc = grid.accumulation(fdir)
     cell_km2 = resolution_m * resolution_m / 1e6
 
-    snap_mask = acc > outlet_snap_min_area_km2 / cell_km2
-    x, y = grid.snap_to_mask(snap_mask, outlet_xy)
-    basin = np.asarray(grid.catchment(x=x, y=y, fdir=fdir, xytype="coordinate"), dtype=bool)
+    if outlet_xy is None:
+        x = y = float("nan")
+        basin = np.ones(arr.shape, dtype=bool)
+    else:
+        snap_mask = acc > outlet_snap_min_area_km2 / cell_km2
+        x, y = grid.snap_to_mask(snap_mask, outlet_xy)
+        basin = np.asarray(grid.catchment(x=x, y=y, fdir=fdir, xytype="coordinate"), dtype=bool)
 
     streams = np.asarray(acc > stream_min_area_km2 / cell_km2) & basin
     streams_r = Raster(streams.astype(bool), viewfinder=fdir.viewfinder)

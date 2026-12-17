@@ -2,9 +2,10 @@
 
     python -m fiman.library --out-dir web/data/library
 
-Steps (all in the cloud runner): Copernicus GLO-30 DEM from Planetary Computer, HAND for the
-Msimbazi basin (pysheds), one flood extent per stage, then OpenStreetMap buildings, roads and
-critical facilities (Overpass API) are tested against each stage.
+Steps (all in the cloud runner): Copernicus GLO-30 DEM from Planetary Computer, HAND for every
+river in the area (or one basin when the AOI has an outlet) with pysheds, one flood extent per
+stage, then OpenStreetMap buildings, roads and critical facilities (Overpass API, fetched in
+tiles) are tested against each stage, in total and per district.
 """
 
 from __future__ import annotations
@@ -56,6 +57,71 @@ def overpass(query: str, urls: list[str], tries: int = 3) -> list[dict]:
     raise RuntimeError(f"Overpass unavailable: {last}")
 
 
+def tiles(bbox: tuple[float, float, float, float], n: int) -> list[str]:
+    """Split (south, west, north, east) into n x n Overpass bbox strings."""
+    s, w, n_, e = bbox
+    dy, dx = (n_ - s) / n, (e - w) / n
+    return [f"{s + i * dy:.5f},{w + j * dx:.5f},{s + (i + 1) * dy:.5f},{w + (j + 1) * dx:.5f}"
+            for i in range(n) for j in range(n)]
+
+
+def overpass_tiled(template: str, bbox, n: int, urls: list[str]):
+    """Yield each element once, querying tile by tile so large cities stay within Overpass limits."""
+    seen: set[tuple[str, int]] = set()
+    for k, bb in enumerate(tiles(bbox, n)):
+        els = overpass(template.format(bb=bb), urls)
+        print(f"overpass tile {k + 1}/{n * n}: {len(els)} elements", file=sys.stderr)
+        for el in els:
+            key = (el.get("type", ""), el.get("id", 0))
+            if key not in seen:
+                seen.add(key)
+                yield el
+
+
+def district_polygons(bbox_str: str, levels: list[int], urls: list[str]) -> list[tuple[str, object]]:
+    """Administrative areas (districts) from OSM relations, as (name, shapely geometry)."""
+    from shapely.geometry import LineString
+    from shapely.ops import polygonize, unary_union
+
+    for level in levels:
+        rels = overpass(f'[out:json][timeout:300];relation["boundary"="administrative"]'
+                        f'["admin_level"="{level}"]({bbox_str});out geom;', urls)
+        out = []
+        for r in rels:
+            lines = [LineString([(q["lon"], q["lat"]) for q in m["geometry"]])
+                     for m in r.get("members", []) if m.get("type") == "way"
+                     and m.get("role") in ("outer", "") and len(m.get("geometry") or []) > 1]
+            geom = unary_union(list(polygonize(unary_union(lines)))) if lines else None
+            name = r.get("tags", {}).get("name")
+            if geom is not None and not geom.is_empty and name:
+                out.append((name, geom))
+        print(f"admin_level {level}: {[n for n, _ in out]}", file=sys.stderr)
+        if len(out) >= 3:
+            return out
+    return []
+
+
+def district_grid(districts, shape, affine, crs) -> np.ndarray:
+    """Raster of district index (0-based) per cell; -1 outside every district."""
+    from pyproj import Transformer
+    from rasterio import features
+    from shapely.ops import transform
+
+    to_grid = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
+    shapes = [(transform(to_grid, g), i) for i, (_, g) in enumerate(districts)]
+    return features.rasterize(shapes, out_shape=shape, transform=affine, fill=-1, dtype="int32")
+
+
+def round_coords(obj, nd: int = 5):
+    if isinstance(obj, float):
+        return round(obj, nd)
+    if isinstance(obj, list | tuple):
+        return [round_coords(v, nd) for v in obj]
+    if isinstance(obj, dict):
+        return {k: round_coords(v, nd) for k, v in obj.items()}
+    return obj
+
+
 def stage_polygons(hand, stage, affine, crs, simplify_m):
     from fiman.flood_mapping.pc import polygons
 
@@ -82,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
 
     dem, affine = load_dem(cfg, bbox)
-    outlet = to_grid(aoi["outlet"]["lon"], aoi["outlet"]["lat"])
+    outlet = to_grid(aoi["outlet"]["lon"], aoi["outlet"]["lat"]) if "outlet" in aoi else None
     h = hand_mod.compute(dem, affine, crs, outlet, res, cfg["outlet_snap_min_area_km2"],
                          cfg["stream_min_area_km2"])
     hand, basin = h["hand"], h["basin"]
@@ -91,26 +157,36 @@ def main(argv: list[str] | None = None) -> int:
 
     from fiman.flood_mapping.pc import polygons
 
-    catch = polygons(basin, affine, crs, cfg["polygon_simplify_m"] * 2)
-    (out / "catchment.geojson").write_text(json.dumps(catch), encoding="utf-8")
+    catch = polygons(basin, affine, crs, cfg["polygon_simplify_m"] * (2 if outlet else 6))
+    (out / "catchment.geojson").write_text(json.dumps(round_coords(catch)), encoding="utf-8")
     areas = []
     for st in stages:
         fc, cells = stage_polygons(hand, st, affine, crs, cfg["polygon_simplify_m"])
-        (out / f"stage_{st:.1f}.geojson").write_text(json.dumps(fc), encoding="utf-8")
+        (out / f"stage_{st:.1f}.geojson").write_text(json.dumps(round_coords(fc)), encoding="utf-8")
         areas.append(round(cells * res * res / 1e6, 2))
+    del dem
     print(f"basin {basin.sum() * res * res / 1e6:.1f} km2; areas by stage {areas}", file=sys.stderr)
 
     inv = ~affine
 
-    def sample(lons, lats):
-        xs, ys = to_grid(np.asarray(lons), np.asarray(lats))
+    def cells(lons, lats):
+        xs, ys = to_grid(np.asarray(lons, dtype=float), np.asarray(lats, dtype=float))
         cols, rows = inv * (np.asarray(xs), np.asarray(ys))
-        return impacts.flood_stage_at(hand, np.floor(rows), np.floor(cols)), xs, ys
+        return np.floor(rows), np.floor(cols), xs, ys
+
+    def sample(lons, lats):
+        rows, cols, xs, ys = cells(lons, lats)
+        return impacts.flood_stage_at(hand, rows, cols), xs, ys
+
+    def district_of(lons, lats):
+        rows, cols, _, _ = cells(lons, lats)
+        return impacts.flood_stage_at(dgrid.astype("float32"), rows, cols)
 
     zero = [0] * len(stages)
     buildings, fac_counts, facilities = zero, zero, []
     roads_km, major_km = [0.0] * len(stages), [0.0] * len(stages)
     osm_ok = False
+    district_rows: list[dict] = []
     if not args.skip_osm:
         rows_, cols_ = np.nonzero(basin)
         x0, y0 = affine * (cols_.min(), rows_.max() + 1)
@@ -118,17 +194,31 @@ def main(argv: list[str] | None = None) -> int:
         lo0, la0 = to_wgs(x0, y0)
         lo1, la1 = to_wgs(x1, y1)
         bb = f"{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}"
+        bbt = (la0, lo0, la1, lo1)
         urls = cfg["overpass_urls"]
+        nt = int(cfg.get("osm_tiles", 1))
         try:
-            bl = overpass(f'[out:json][timeout:300];way["building"]({bb});out center qt;', urls)
-            lons = [el["center"]["lon"] for el in bl if "center" in el]
-            lats = [el["center"]["lat"] for el in bl if "center" in el]
+            districts = district_polygons(bb, cfg.get("district_admin_levels", [5, 6]), urls)
+        except Exception as exc:  # noqa: BLE001 - totals still work without districts
+            print(f"districts skipped: {exc}", file=sys.stderr)
+            districts = []
+        dgrid = (district_grid(districts, hand.shape, affine, crs) if districts
+                 else np.full(hand.shape, -1, dtype="int32"))
+        try:
+            lons, lats = [], []
+            for el in overpass_tiled('[out:json][timeout:300][maxsize:1073741824];'
+                                     'way["building"]({bb});out center qt;', bbt, nt, urls):
+                if "center" in el:
+                    lons.append(el["center"]["lon"])
+                    lats.append(el["center"]["lat"])
             first, _, _ = sample(lons, lats)
             buildings = impacts.count_by_stage(first, stages)
+            b_district = district_of(lons, lats)
+            del lons, lats
 
-            rd = overpass(f'[out:json][timeout:300];way["highway"~"^({HIGHWAYS})$"]({bb});out geom qt;', urls)
             firsts, lengths, major = [], [], []
-            for el in rd:
+            for el in overpass_tiled(f'[out:json][timeout:300][maxsize:1073741824];'
+                                     f'way["highway"~"^({HIGHWAYS})$"]({{bb}});out geom qt;', bbt, nt, urls):
                 g = el.get("geometry") or []
                 if len(g) < 2:
                     continue
@@ -148,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
             pts = [q for q in pts if q[0] is not None]
             fv, _, _ = sample([q[0] for q in pts], [q[1] for q in pts])
             fac_counts = impacts.count_by_stage(fv, stages)
+            f_district = district_of([q[0] for q in pts], [q[1] for q in pts])
             facilities = [
                 {"type": "Feature",
                  "geometry": {"type": "Point", "coordinates": [round(lo, 6), round(la, 6)]},
@@ -155,6 +246,17 @@ def main(argv: list[str] | None = None) -> int:
                                 "amenity": t["amenity"], "floods_at_m": round(float(v), 1)}}
                 for (lo, la, t), v in zip(pts, fv, strict=True) if np.isfinite(v) and v <= stages[-1]
             ]
+            for i, (name, _) in enumerate(districts):
+                in_d = dgrid == i
+                if not in_d.any():
+                    continue
+                cells_d = [float((in_d & np.isfinite(hand) & (hand <= st)).sum()) for st in stages]
+                district_rows.append({
+                    "name": name,
+                    "area_km2": [round(c * res * res / 1e6, 2) for c in cells_d],
+                    "buildings": impacts.count_by_stage(np.where(b_district == i, first, np.nan), stages),
+                    "facilities": impacts.count_by_stage(np.where(f_district == i, fv, np.nan), stages),
+                })
             osm_ok = True
         except Exception as exc:  # noqa: BLE001 - publish the extents even if OSM is down
             print(f"impacts skipped: {exc}", file=sys.stderr)
@@ -165,7 +267,9 @@ def main(argv: list[str] | None = None) -> int:
         "aoi": aoi["name"],
         "method": "HAND (height above nearest drainage) from Copernicus GLO-30 DEM, 30 m, D8 (pysheds)",
         "basin_area_km2": round(float(basin.sum()) * res * res / 1e6, 1),
+        "area_name": aoi.get("display_name", aoi["name"]),
         "stages": impacts.stage_table(stages, areas, buildings, roads_km, major_km, fac_counts),
+        "districts": sorted(district_rows, key=lambda d: -d["buildings"][-1]),
         "impacts_source": "OpenStreetMap contributors (ODbL)" if osm_ok else None,
         "files": {"catchment": "catchment.geojson", "facilities": "facilities.geojson",
                   "stage": "stage_{stage:.1f}.geojson"},

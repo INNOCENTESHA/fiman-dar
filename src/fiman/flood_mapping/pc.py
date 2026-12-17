@@ -134,7 +134,7 @@ def hotspot_status(mask, affine, crs: str, hotspots: list[dict], res: float,
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fiman.flood_mapping.pc", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="msimbazi")
+    p.add_argument("--aoi", default="dar_es_salaam")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--latest", action="store_true")
     g.add_argument("--event-start", type=config.parse_date)
@@ -177,10 +177,11 @@ def main(argv: list[str] | None = None) -> int:
         affine, crs = result.pop("affine"), result.pop("crs")
         area_km2 = round(float(mask.sum()) * res * res / 1e6, 3)
         thresholds = config.load_yaml(config.CONFIG_DIR / "alerts" / "thresholds.yaml")
+        zone = thresholds["zones"][aoi.get("alert_zone", "msimbazi_lower")]
         summary.update(result, flooded_area_km2=area_km2,
                        hotspots=hotspot_status(mask, affine, crs, aoi.get("hotspots", []), res),
                        alert_level=level_for(
-                           thresholds["zones"]["msimbazi_lower"]["flooded_area_km2"], area_km2))
+                           zone["flooded_area_km2"], area_km2))
         geojson = polygons(mask, affine, crs, cfg["planetary_computer"]["polygon_simplify_m"])
         summary["outputs"] = {"vector_geojson": "flood.geojson"}
     else:

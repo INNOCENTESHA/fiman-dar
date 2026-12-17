@@ -33,3 +33,13 @@ def test_configs_load():
         assert west < h["lon"] < east and south < h["lat"] < north
     cfg = config.load_flood_config()
     assert cfg["detection"]["diff_threshold_db"] < 0
+
+
+def test_regional_aoi_is_consistent():
+    aoi = config.load_aoi("dar_es_salaam")
+    w, s, e, n = aoi["bbox"]
+    zones = config.load_yaml(config.CONFIG_DIR / "alerts" / "thresholds.yaml")["zones"]
+    assert aoi["alert_zone"] in zones
+    for group in ("hotspots", "rain_points", "gauges"):
+        for p in aoi[group]:
+            assert w <= p["lon"] <= e and s <= p["lat"] <= n, (group, p["name"])

@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -41,7 +41,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/data/library
-          key: library-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/msimbazi.yaml') }}
+          key: library-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}
       - name: Build inundation library
         if: steps.library-cache.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/data/flood
-          key: flood-${{ steps.scene.outputs.id }}
+          key: flood-dar_es_salaam-${{ steps.scene.outputs.id }}
       - name: Map flood extent
         if: steps.scene.outputs.id != '' && steps.flood-cache.outputs.cache-hit != 'true'
         continue-on-error: true

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a Codespace: Python packages, and LISFLOOD-FP compiled from its Zenodo source.
+# Prepares a Codespace: Python packages, LISFLOOD-FP compiled from its Zenodo source, and Wflow.jl.
 set -euo pipefail
 sudo apt-get update -qq
 sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake unzip > /dev/null
@@ -13,5 +13,8 @@ if [ ! -x "$HOME/lisflood-bin/lisflood" ]; then
   cmake --build "$tmp/build" -j"$(nproc)" --target lisflood > /dev/null
   mkdir -p "$HOME/lisflood-bin" && cp "$tmp/build/lisflood" "$HOME/lisflood-bin/"
   rm -rf "$tmp"
+fi
+if command -v julia > /dev/null; then
+  julia -e 'using Pkg; Pkg.add(name="Wflow", version="1.0.4")' > /dev/null
 fi
 echo "Ready. Try: pytest  |  python -m fiman.forecast  |  python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir /tmp/model --scenarios 80"

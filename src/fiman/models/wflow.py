@@ -317,7 +317,11 @@ def forcing(cfg: dict, out: Path, start: dt.date, forecast_days: int) -> tuple[s
                                   d["temperature_2m_mean"][k])
         s = e + dt.timedelta(days=1)
         time.sleep(5)
-    fc = _get(FORECAST_URL, {**base, "past_days": 7, "forecast_days": forecast_days})
+    try:
+        fc = _get(FORECAST_URL, {**base, "past_days": 7, "forecast_days": forecast_days})
+    except Exception as exc:  # noqa: BLE001 - history alone still gives current river flow
+        print(f"forecast unavailable, running on history only: {exc}", file=sys.stderr)
+        fc = []
     for i, res in enumerate(fc):
         d = res["daily"]
         for k, day in enumerate(d["time"]):

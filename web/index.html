@@ -78,10 +78,11 @@
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
         gaugeHead: "Vipimo vya mto (makadirio)",
-        gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS, si kipimo halisi cha mto.",
+        gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS na modeli yetu ya Wflow, si kipimo halisi cha mto.",
         gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
         trends: { rising: "inapanda", falling: "inashuka", constant: "haibadiliki" },
         gaugeLine: (q, tr, peak, day) => `m³/s ${q} (${tr}); kilele cha utabiri m³/s ${peak} tarehe ${day}`,
+        wflowLine: (q, peak, day) => `Modeli ya Wflow: m³/s ${q}; kilele cha utabiri m³/s ${peak} tarehe ${day}`,
         modelHead: "Mvua kubwa ikinyesha (modeli)",
         modelHelp: "Chagua kiasi cha mvua ya saa 24 kuona kina cha maji kinachotarajiwa (LISFLOOD-FP):",
         modelLine: (km2, b) => `Maji ya kina cha m 0.3 au zaidi: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
@@ -113,10 +114,11 @@
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
         gaugeHead: "River gauges (model estimates)",
-        gaugeNote: "Modelled river flow from GloFAS, not a physical gauge reading.",
+        gaugeNote: "Modelled river flow from GloFAS and our own Wflow model, not a physical gauge reading.",
         gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
         trends: { rising: "rising", falling: "falling", constant: "steady" },
         gaugeLine: (q, tr, peak, day) => `${q} m³/s (${tr}); forecast peak ${peak} m³/s on ${day}`,
+        wflowLine: (q, peak, day) => `Wflow model: ${q} m³/s; forecast peak ${peak} m³/s on ${day}`,
         modelHead: "Heavy rain scenarios (model)",
         modelHelp: "Pick a 24-hour rainfall total to see the expected water depth (LISFLOOD-FP):",
         modelLine: (km2, b) => `Water 0.3 m deep or more: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
@@ -272,9 +274,21 @@
       $("gaugeList").innerHTML = gauges.gauges.map((g) => {
         const lvl = g.level || "normal";
         return `<li><b>${esc(g.name)}</b> <span class="badge ${lvl}">${t.gaugeLevels[lvl]}</span><br>` +
-          `<span class="muted">${t.gaugeLine(fmt(g.discharge), t.trends[g.trend] || "–", fmt(g.forecast_peak), esc(g.forecast_peak_day || "–"))}</span></li>`;
+          `<span class="muted">${t.gaugeLine(fmt(g.discharge), t.trends[g.trend] || "–", fmt(g.forecast_peak), esc(g.forecast_peak_day || "–"))}</span>` +
+          wflowHtml(g.id) + `</li>`;
       }).join("");
     }
+    // Our own Wflow river model (runs daily on GitHub Actions), shown under each gauge.
+    let wflow = null;
+    function wflowHtml(id) {
+      const w = wflow && wflow.gauges.find((x) => x.id === id);
+      if (!w) return "";
+      const lvl = w.forecast_level || w.level;
+      const badge = lvl ? ` <span class="badge ${lvl}">${T[lang].gaugeLevels[lvl]}</span>` : "";
+      return `<br><span class="muted">${T[lang].wflowLine(fmt(w.discharge), fmt(w.forecast_peak), esc(w.forecast_peak_day || "–"))}</span>${badge}`;
+    }
+    getJson("data/wflow/wflow.json").then((data) => { wflow = data; renderGauges(); })
+      .catch(() => {});
     getJson("data/gauges.json").then((data) => {
       gauges = data;
       $("gaugeBox").hidden = false;

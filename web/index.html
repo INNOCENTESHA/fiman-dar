@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FIMAN Dar es Salaam: Ramani ya Mafuriko</title>
-  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="vendor/leaflet.css">
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
-    #map { position: absolute; inset: 0; }
+    #map { position: absolute; inset: 0; background: #dfe6ec; }
+    .rain-label { background: rgba(255,255,255,.9); border: 0; box-shadow: none; font-weight: 600; }
     #panel { position: absolute; top: 12px; left: 12px; width: 320px; max-width: calc(100% - 48px);
              max-height: calc(100% - 48px); overflow: auto; background: #fff; padding: 14px 16px;
              border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
@@ -21,7 +22,7 @@
     .warning { background: #ffe0cc; color: #9a3b00; }
     .evacuate { background: #ffd6d6; color: #a10000; }
     .muted { color: #66727f; font-size: 12px; }
-    .lang { position: absolute; top: 12px; right: 52px; background: #fff; border: 0; border-radius: 6px;
+    .lang { position: absolute; top: 12px; right: 12px; background: #fff; border: 0; border-radius: 6px;
             padding: 6px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; font-size: 13px; }
   </style>
 </head>
@@ -38,7 +39,7 @@
     <p class="muted" data-t="official"></p>
     <p class="muted" data-t="source"></p>
   </div>
-  <script src="vendor/maplibre-gl.js"></script>
+  <script src="vendor/leaflet.js"></script>
   <script src="config.js"></script>
   <script>
     const T = {
@@ -104,55 +105,45 @@
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
     render();
 
-    // If the map library or basemap cannot load, the forecast panel still works.
+    // Leaflet with OpenStreetMap tiles: no WebGL needed, works on older phones and PCs.
+    // If the map library cannot load, the forecast panel still works.
     let map = null;
     try {
-      map = new maplibregl.Map({
-        container: "map",
-        style: "https://tiles.openfreemap.org/styles/liberty",
-        center: cfg.center, zoom: cfg.zoom,
-      });
-      map.addControl(new maplibregl.NavigationControl());
+      map = L.map("map", { zoomControl: false }).setView([cfg.center[1], cfg.center[0]], cfg.zoom);
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(map);
     } catch (err) { console.error("map unavailable", err); }
 
     const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => {
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.json();
     });
-    const mapReady = new Promise((resolve) => map && map.on("load", resolve));
+    const rainColor = (mm) => mm >= 120 ? "#eb5757" : mm >= 80 ? "#f2994a" : mm >= 50 ? "#f2c94c" : "#4a90d9";
 
-    // The panel does not wait for the basemap, so it still works if map tiles are slow.
-    getJson("data/forecast.json").then(async (data) => {
+    getJson("data/forecast.json").then((data) => {
       forecast = data;
       render();
-      await mapReady;
-      map.addSource("rain", { type: "geojson", data: {
-        type: "FeatureCollection",
-        features: forecast.points.map((p) => ({
-          type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-          properties: { label: `${p.name}\n${p.median_24h_mm} mm`, mm: p.median_24h_mm },
-        })),
-      }});
-      map.addLayer({ id: "rain", type: "circle", source: "rain", paint: {
-        "circle-radius": ["interpolate", ["linear"], ["get", "mm"], 0, 6, 120, 26],
-        "circle-color": ["step", ["get", "mm"], "#7fb3e6", 50, "#f2c94c", 80, "#f2994a", 120, "#eb5757"],
-        "circle-opacity": 0.8, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5,
-      }});
-      map.addLayer({ id: "rain-label", type: "symbol", source: "rain", layout: {
-        "text-field": ["get", "label"], "text-size": 12, "text-offset": [0, 2.2],
-        "text-font": ["Noto Sans Regular"],
-      }, paint: { "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+      if (!map) return;
+      for (const p of forecast.points) {
+        L.circleMarker([p.lat, p.lon], {
+          radius: 8 + Math.min(p.median_24h_mm, 120) / 6,
+          color: "#fff", weight: 2, fillColor: rainColor(p.median_24h_mm), fillOpacity: 0.85,
+        }).addTo(map).bindTooltip(`${esc(p.name)}: ${p.median_24h_mm} mm`,
+          { permanent: true, direction: "bottom", offset: [0, 10], className: "rain-label" });
+      }
     }).catch((err) => { forecastError = true; render(); console.error(err); });
 
     if (cfg.dataBaseUrl) {
       getJson(`${cfg.dataBaseUrl}/flood/${cfg.aoi}/latest.json`).then(async (data) => {
         flood = data;
         render();
-        await mapReady;
+        if (!map) return;
         const vec = flood.outputs.vector_geojson.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl);
-        map.addSource("flood", { type: "geojson", data: vec });
-        map.addLayer({ id: "flood", type: "fill", source: "flood",
-                       paint: { "fill-color": "#1e6fd9", "fill-opacity": 0.55 } });
+        const geo = await getJson(vec);
+        L.geoJSON(geo, { style: { color: "#1e6fd9", weight: 1, fillOpacity: 0.5 } }).addTo(map);
       }).catch((err) => { floodError = true; render(); console.error(err); });
     }
   </script>

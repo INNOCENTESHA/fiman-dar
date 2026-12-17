@@ -20,7 +20,7 @@ lives on anyone's personal computer.
 | Swahili SMS alerts | Africa's Talking API | ✅ (needs account) |
 | CAP 1.2 alert messages (Swahili + English) | GitHub Actions | ✅ |
 | Sensor data endpoint | Supabase Edge Function | ✅ (needs project) |
-| Public map (Swahili/English) with live rainfall forecast, refreshed every 3 hours | MapLibre on GitHub Pages | ✅ |
+| Public map (Swahili/English) with live rainfall forecast, refreshed every 3 hours | Leaflet + OpenStreetMap on GitHub Pages | ✅ |
 | Resident sign-up and flood reports by USSD | Supabase Edge Function + Africa's Talking | ✅ (needs accounts) |
 | Hydraulic scenario library (LISFLOOD-FP) | cloud runners | planned |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |

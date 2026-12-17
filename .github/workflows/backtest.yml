@@ -28,7 +28,7 @@ jobs:
           END: ${{ inputs.end }}
         run: |
           python -m fiman.backtest --start "$START" --end "$END" \
-            --out "$RUNNER_TEMP/backtest.md" --json "$RUNNER_TEMP/backtest.json" > /dev/null
+            --out "$RUNNER_TEMP/backtest.md" --json "$RUNNER_TEMP/backtest.json"
           cat "$RUNNER_TEMP/backtest.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

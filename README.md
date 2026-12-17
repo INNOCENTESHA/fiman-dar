@@ -12,7 +12,8 @@ lives on anyone's personal computer.
 
 | Part | Where it runs | Status |
 |---|---|---|
-| Sentinel-1 flood extent mapping (Msimbazi) | Google Earth Engine, triggered by GitHub Actions | ✅ first version |
+| Sentinel-1 flood extent mapping, **no account needed** (open data) | Microsoft Planetary Computer, run by GitHub Actions, shown on the public map | ✅ |
+| Sentinel-1 flood mapping with basin outline and exposed population | Google Earth Engine, triggered by GitHub Actions | ✅ (needs Google account) |
 | Flood maps (Cloud-Optimised GeoTIFF + GeoJSON) | Google Cloud Storage | ✅ |
 | Sensor, report and alert database | Supabase (PostgreSQL + PostGIS) | schema ready |
 | Rainfall forecast check (GFS, ECMWF, ICON via Open-Meteo), every 3 hours | GitHub Actions | ✅ |

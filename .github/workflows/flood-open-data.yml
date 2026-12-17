@@ -1,0 +1,43 @@
+# Account-free Sentinel-1 flood mapping (Microsoft Planetary Computer open data).
+# Run by hand for a past event; the daily map refresh is done by the "Public map" workflow.
+name: Flood mapping (open data)
+on:
+  workflow_dispatch:
+    inputs:
+      event_start:
+        description: "Event start (YYYY-MM-DD). Empty = latest 12 days"
+        required: false
+      event_end:
+        description: "Event end, exclusive (YYYY-MM-DD)"
+        required: false
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[open-data]"
+      - name: Map flood extent
+        env:
+          EVENT_START: ${{ inputs.event_start }}
+          EVENT_END: ${{ inputs.event_end }}
+        run: |
+          if [ -n "$EVENT_START" ]; then
+            args="--event-start $EVENT_START"
+            [ -n "$EVENT_END" ] && args="$args --event-end $EVENT_END"
+          else
+            args="--latest"
+          fi
+          python -m fiman.flood_mapping.pc $args --out-dir "$RUNNER_TEMP/flood" | tee "$RUNNER_TEMP/summary.json"
+      - run: |
+          { echo '### Flood mapping (open data)'; echo '```json'; cat "$RUNNER_TEMP/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flood
+          path: ${{ runner.temp }}/flood

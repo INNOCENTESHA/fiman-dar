@@ -5,7 +5,7 @@ name: Public map
 on:
   push:
     branches: [main]
-    paths: ["web/**", "src/fiman/forecast.py", "config/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "src/fiman/**", "config/**", ".github/workflows/pages.yml"]
   schedule:
     - cron: "40 */3 * * *"
   workflow_dispatch:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -29,9 +29,26 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e .
+      - run: pip install -e ".[open-data]"
       - name: Refresh rainfall forecast
         run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
+      # Satellite flood map (open data, no account). Only reprocessed when a new
+      # Sentinel-1 scene arrives; otherwise the cached result is reused.
+      - name: Newest Sentinel-1 scene
+        id: scene
+        continue-on-error: true
+        run: echo "id=$(python -m fiman.flood_mapping.pc --latest --print-latest-scene)" >> "$GITHUB_OUTPUT"
+      - name: Restore flood map
+        id: flood-cache
+        if: steps.scene.outputs.id != ''
+        uses: actions/cache@v4
+        with:
+          path: web/data/flood
+          key: flood-${{ steps.scene.outputs.id }}
+      - name: Map flood extent
+        if: steps.scene.outputs.id != '' && steps.flood-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: python -m fiman.flood_mapping.pc --latest --out-dir web/data/flood
       - name: Bundle the map library (no third-party CDN at run time)
         run: |
           npm pack leaflet@1.9.4 --silent

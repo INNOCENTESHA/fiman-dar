@@ -9,7 +9,7 @@
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
     #map { position: absolute; inset: 0; background: #dfe6ec; }
     .rain-label { background: rgba(255,255,255,.9); border: 0; box-shadow: none; font-weight: 600; }
-    #panel { position: absolute; top: 12px; left: 12px; width: 320px; max-width: calc(100% - 48px);
+    #panel { position: absolute; z-index: 1000; top: 12px; left: 12px; width: 320px; max-width: calc(100% - 48px);
              max-height: calc(100% - 48px); overflow: auto; background: #fff; padding: 14px 16px;
              border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
     h1 { font-size: 16px; margin: 0 0 10px; }
@@ -22,7 +22,7 @@
     .warning { background: #ffe0cc; color: #9a3b00; }
     .evacuate { background: #ffd6d6; color: #a10000; }
     .muted { color: #66727f; font-size: 12px; }
-    .lang { position: absolute; top: 12px; right: 12px; background: #fff; border: 0; border-radius: 6px;
+    .lang { position: absolute; z-index: 1000; top: 12px; right: 12px; background: #fff; border: 0; border-radius: 6px;
             padding: 6px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; font-size: 13px; }
   </style>
 </head>

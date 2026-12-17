@@ -263,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
             districts = []
         dgrid = (district_grid(districts, hand.shape, affine, crs) if districts
                  else np.full(hand.shape, -1, dtype="int32"))
+
         source = cfg.get("impacts_source", "overture")
         try:
             if source == "overture":
@@ -301,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
             ]
             for i, (name, _) in enumerate(districts):
                 in_d = (dgrid == i) & basin
-                if not in_d.any():
+                if name in aoi.get("exclude_districts", []) or not in_d.any():
                     continue
                 cells_d = [float((in_d & np.isfinite(hand) & (hand <= st)).sum()) for st in stages]
                 district_rows.append({

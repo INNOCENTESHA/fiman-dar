@@ -31,6 +31,7 @@ jobs:
           cache: pip
       - run: pip install -e ".[open-data]"
       - name: Refresh rainfall forecast
+        continue-on-error: true
         run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
       - name: River gauges
         continue-on-error: true

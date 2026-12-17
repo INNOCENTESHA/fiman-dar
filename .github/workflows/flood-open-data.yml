@@ -27,8 +27,8 @@ jobs:
       - run: pip install -e ".[open-data]"
       - name: Map flood extent
         env:
-          EVENT_START: ${{ inputs.event_start || (github.event_name == 'push' && '2024-05-03') || '' }}
-          EVENT_END: ${{ inputs.event_end || (github.event_name == 'push' && '2024-05-10') || '' }}
+          EVENT_START: ${{ inputs.event_start || (github.event_name == 'push' && '2024-04-19') || '' }}
+          EVENT_END: ${{ inputs.event_end || (github.event_name == 'push' && '2024-05-02') || '' }}
         run: |
           if [ -n "$EVENT_START" ]; then
             args="--event-start $EVENT_START"

@@ -16,6 +16,7 @@ import json
 import os
 import statistics
 import sys
+import time
 
 import requests
 
@@ -26,7 +27,7 @@ API_URL = "https://api.open-meteo.com/v1/forecast"
 MODELS = ("gfs_seamless", "ecmwf_ifs025", "icon_seamless")
 
 
-def fetch(points: list[dict], days: int = 3, timeout: int = 30) -> list[dict]:
+def fetch(points: list[dict], days: int = 3, timeout: int = 60, tries: int = 4) -> list[dict]:
     params = {
         "latitude": ",".join(str(p["lat"]) for p in points),
         "longitude": ",".join(str(p["lon"]) for p in points),
@@ -35,10 +36,18 @@ def fetch(points: list[dict], days: int = 3, timeout: int = 30) -> list[dict]:
         "forecast_days": days,
         "timezone": "Africa/Dar_es_Salaam",
     }
-    resp = requests.get(API_URL, params=params, timeout=timeout)
-    resp.raise_for_status()
-    data = resp.json()
-    return data if isinstance(data, list) else [data]
+    for attempt in range(tries):
+        try:
+            resp = requests.get(API_URL, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            return data if isinstance(data, list) else [data]
+        except requests.RequestException as exc:  # 429 when the shared free quota is busy
+            if attempt == tries - 1:
+                raise
+            print(f"forecast API retry {attempt + 1}: {exc}", file=sys.stderr)
+            time.sleep(30 * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 def max_rolling_sum(values: list[float | None], window: int = 24) -> tuple[float, int]:

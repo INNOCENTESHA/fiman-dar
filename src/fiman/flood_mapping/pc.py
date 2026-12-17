@@ -36,7 +36,14 @@ def catalog():
 def search(cat, collection: str, bbox, window: config.DateWindow) -> list:
     start, end = window.start.isoformat(), (window.end - dt.timedelta(days=1)).isoformat()
     items = cat.search(collections=[collection], bbox=bbox, datetime=f"{start}/{end}").item_collection()
-    return sorted(items, key=lambda it: it.datetime)
+    return sorted(items, key=_when)
+
+
+def _when(item) -> str:
+    """Sort key: item time, or its start time for items that cover a period (e.g. WorldCover)."""
+    if item.datetime is not None:
+        return item.datetime.isoformat()
+    return str(item.properties.get("start_datetime") or "")
 
 
 def _load(items, band: str, bbox, crs: str, res: float, like=None):

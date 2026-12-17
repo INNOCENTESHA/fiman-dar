@@ -54,3 +54,14 @@ def test_wflow_helpers():
     assert 'header = "ruvu"' in toml and "starttime = 2022-01-01T00:00:00" in toml
     import tomllib
     assert tomllib.loads(toml)["model"]["type"] == "sbm"
+
+
+def test_slope_of_tilted_plane():
+    from affine import Affine
+
+    from fiman.models import wflow as wf
+
+    t = Affine(0.01, 0, 39.0, 0, -0.01, -6.0)
+    dem = np.tile(np.arange(10, dtype="float32") * 11.132, (5, 1))  # 11.1 m per 0.01 deg east
+    s = wf.slope_mm(dem, t)
+    assert abs(float(s[2, 5]) - 0.01 / np.cos(np.radians(-6.025))) < 2e-4

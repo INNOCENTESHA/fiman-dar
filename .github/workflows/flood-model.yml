@@ -5,7 +5,7 @@ name: Flood model
 on:
   push:
     branches: [main, flood-models]  # TEMP: branch trigger for testing
-    paths: ["src/fiman/models/**", "src/fiman/flood_mapping/pc.py", "config/models.yaml",
+    paths: ["src/fiman/models/lisflood.py", "src/fiman/flood_mapping/pc.py", "config/models.yaml",
             ".github/workflows/flood-model.yml"]
   schedule:
     - cron: "30 2 * * 1"
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Model fingerprint
         id: hash
-        run: echo "v=${{ hashFiles('src/fiman/models/**', 'config/models.yaml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "v=${{ hashFiles('src/fiman/models/lisflood.py', 'config/models.yaml') }}" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake > /dev/null
       - name: Restore LISFLOOD-FP build
         id: bin

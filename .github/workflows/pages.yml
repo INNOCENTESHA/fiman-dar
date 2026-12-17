@@ -53,9 +53,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: web/data/model
-          key: model-${{ hashFiles('src/fiman/models/**', 'config/models.yaml') }}
+          key: model-${{ hashFiles('src/fiman/models/lisflood.py', 'config/models.yaml') }}
           restore-keys: |
-            model-${{ hashFiles('src/fiman/models/**', 'config/models.yaml') }}-
+            model-${{ hashFiles('src/fiman/models/lisflood.py', 'config/models.yaml') }}-
             model-
       # Satellite flood map (open data, no account). Only reprocessed when a new
       # Sentinel-1 scene arrives; otherwise the cached result is reused.

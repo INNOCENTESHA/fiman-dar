@@ -35,6 +35,16 @@ def river_width(uparea_km2: np.ndarray) -> np.ndarray:
     return np.clip(1.22 * np.maximum(uparea_km2, 0.0) ** 0.557, 2.0, 400.0)
 
 
+def slope_mm(dem: np.ndarray, transform) -> np.ndarray:
+    """Terrain slope (m/m) of a lat/lon grid, with cell sizes converted to metres."""
+    rows = transform.f + (np.arange(dem.shape[0]) + 0.5) * transform.e
+    dy = abs(transform.e) * 111_320.0
+    dx = abs(transform.a) * 111_320.0 * np.cos(np.radians(rows))[:, None]
+    z = np.where(np.isfinite(dem), dem, np.nanmean(dem) if np.isfinite(dem).any() else 0.0)
+    gy, gx = np.gradient(z)
+    return np.hypot(gx / dx, gy / dy).astype("float32")
+
+
 def weather_grid(bbox, step: float) -> list[tuple[float, float]]:
     """(lat, lon) points every `step` degrees covering bbox, for the weather requests."""
     w, s, e, n = bbox
@@ -136,8 +146,7 @@ def build(cfg: dict, out: Path) -> None:
     dem_up = np.where(dem_up == -9999.0, np.nan, dem_up)
     with np.errstate(all="ignore"):
         dem_up = np.nanmean(dem_up, axis=(1, 3)).astype("float32")
-        slope = pyflwdir.dem.slope(np.nan_to_num(dem_up, nan=0.0), nodata=-9999.0,
-                                   transform=flw_up.transform, latlon=True)
+        slope = slope_mm(dem_up, flw_up.transform)
     land = np.isfinite(dem_up) & (dem_up > 0) & (flw_up.mask if hasattr(flw_up, "mask") else True)
     ldd = flw_up.to_array("ldd").astype("uint8")
     subcatch = flw_up.basins().astype("int32")

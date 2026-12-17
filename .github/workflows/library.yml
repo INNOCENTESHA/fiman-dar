@@ -22,16 +22,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    env:
-      HASH: ${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}
     steps:
       - uses: actions/checkout@v4
+      - name: Code and settings fingerprint
+        id: hash
+        run: echo "v=${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}" >> "$GITHUB_OUTPUT"
       - name: Complete library already built?
         id: have
         uses: actions/cache/restore@v4
         with:
           path: web/data/library
-          key: library-full-${{ env.HASH }}
+          key: library-full-${{ steps.hash.outputs.v }}
           lookup-only: true
       - uses: actions/setup-python@v5
         if: steps.have.outputs.cache-hit != 'true'
@@ -55,7 +56,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: web/data/library
-          key: library-${{ steps.build.outputs.kind }}-${{ env.HASH }}-${{ github.run_id }}
+          key: library-${{ steps.build.outputs.kind }}-${{ steps.hash.outputs.v }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: steps.build.outputs.kind != ''
         with:

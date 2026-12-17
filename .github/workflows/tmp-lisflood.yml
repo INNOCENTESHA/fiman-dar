@@ -7,22 +7,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake unzip > /dev/null
       - run: |
           wget -q "https://zenodo.org/records/13121102/files/LISFLOOD-FP-v8.2.zip?download=1" -O lf.zip
-          unzip -q lf.zip -d src && ls src && ls src/*
+          unzip -q lf.zip -d src
       - run: |
-          cd src/LISFLOOD-FP* || cd src/*
-          head -60 CMakeLists.txt; ls; find . -maxdepth 2 -iname "*licen*" -o -maxdepth 2 -iname "copying*"
-          (cat LICENSE* COPYING* 2>/dev/null | head -5) || true
-      - run: |
-          cd src/LISFLOOD-FP* || cd src/*
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20
-          cmake --build build -j4 2>&1 | tail -15
-          ls -la build | head; ./build/lisflood -version 2>&1 | head -5 || true
-      - run: |
-          cd src/LISFLOOD-FP* || cd src/*
-          find . -iname "*.rain" | head; find . -iname "*.bci" | head; find . -iname "*.par" | head -20
-          for f in $(find . -iname "*.rain" | head -2) $(find . -iname "*.bci" | head -2); do echo "== $f"; head -12 "$f"; done
-          for f in $(grep -ril "rainfall\|acceleration" --include=*.par . | head -4); do echo "== $f"; cat "$f"; done
-          grep -rhoiE "\"(rainfall|infiltration|manningfile|fpfric|acceleration|maxdepth|saveint|massint|sim_time|bcifile|elevoff|depthoff|routing|routingspeed|dynamicrainfile|mint_hk|SGCn)\"" --include=*.cpp . | sort | uniq -c | head -40
+          cd src/LISFLOOD-FP
+          grep -n -i "licen\|gpl\|gnu" README.md INSTALL.md | head -20
+          grep -n -i -A25 '"rainfall"' pars.cpp input.cpp | head -70
+          grep -n -i -A10 '"infiltration"\|"manningfile"\|"routing"\|"depthoff"\|"elevoff"\|"hazard"' pars.cpp | head -90
+          grep -n -i -A30 "LoadRain" input.cpp | head -60
+          grep -rn '\.max"\|\.mxe"\|\.maxtm"\|\.inittm"' *.cpp lisflood2/*.cpp | head -15
+          grep -n -i -B3 -A20 "infiltration" infevap.cpp | head -50

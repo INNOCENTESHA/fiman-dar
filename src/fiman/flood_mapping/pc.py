@@ -86,6 +86,7 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
 
     mask = detect.detect(event_db, base_db, cfg, res, dem=dem, water_occurrence=water)
     geobox = ev_ds.odc.geobox
+    mask &= ~exclusion_mask(aoi, geobox.affine, str(geobox.crs), mask.shape)
     return {
         "status": "ok",
         "mask": mask,
@@ -97,6 +98,22 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
         "baseline_scene_count": len(base_items),
         "masks_used": {"dem": dem is not None, "permanent_water": water is not None},
     }
+
+
+def exclusion_mask(aoi: dict, affine, crs: str, shape: tuple[int, int]) -> np.ndarray:
+    """True for grid cells inside any of the AOI's `exclude_boxes` (lon/lat)."""
+    from pyproj import Transformer
+
+    out = np.zeros(shape, dtype=bool)
+    boxes = aoi.get("exclude_boxes") or []
+    if not boxes:
+        return out
+    to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
+    cols, rows = np.meshgrid(np.arange(shape[1]) + 0.5, np.arange(shape[0]) + 0.5)
+    lon, lat = to_wgs(*(affine * (cols, rows)))
+    for w, s, e, n in boxes:
+        out |= (lon >= w) & (lon <= e) & (lat >= s) & (lat <= n)
+    return out
 
 
 def polygons(mask: np.ndarray, affine, crs: str, simplify_m: float) -> dict:

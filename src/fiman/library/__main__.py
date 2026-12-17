@@ -39,7 +39,7 @@ def load_dem(cfg: dict, bbox: list[float]):
     return dem, ds.odc.geobox.affine
 
 
-def overpass(query: str, urls: list[str], tries: int = 3) -> list[dict]:
+def overpass(query: str, urls: list[str], tries: int = 4) -> list[dict]:
     import requests
 
     last = None
@@ -151,7 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     outlet = to_grid(aoi["outlet"]["lon"], aoi["outlet"]["lat"]) if "outlet" in aoi else None
     h = hand_mod.compute(dem, affine, crs, outlet, res, cfg["outlet_snap_min_area_km2"],
                          cfg["stream_min_area_km2"])
-    hand, basin = h["hand"], h["basin"]
+    from fiman.flood_mapping.pc import exclusion_mask
+
+    excluded = exclusion_mask(aoi, affine, crs, dem.shape)
+    hand = np.where(excluded, np.nan, h["hand"]).astype("float32")
+    basin = h["basin"] & ~excluded
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -247,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
                 for (lo, la, t), v in zip(pts, fv, strict=True) if np.isfinite(v) and v <= stages[-1]
             ]
             for i, (name, _) in enumerate(districts):
-                in_d = dgrid == i
+                in_d = (dgrid == i) & basin
                 if not in_d.any():
                     continue
                 cells_d = [float((in_d & np.isfinite(hand) & (hand <= st)).sum()) for st in stages]

@@ -8,6 +8,10 @@ name: dar_es_salaam
 display_name: Dar es Salaam na maeneo jirani
 alert_zone: dar_region
 bbox: [38.70, -7.30, 39.60, -6.35]   # [west, south, east, north]
+# Parts of the bbox left out of the maps: the south of Unguja (Zanzibar), which has its own
+# warning service. Each box is [west, south, east, north].
+exclude_boxes:
+  - [39.25, -6.55, 39.60, -6.35]
 # Known flood hotspots, used for satellite reporting and as sensor candidate sites.
 hotspots:
   # Msimbazi river

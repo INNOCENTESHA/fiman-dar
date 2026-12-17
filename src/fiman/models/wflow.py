@@ -107,8 +107,11 @@ N_LAYERS = 4  # soil_layer__thickness [100, 300, 800] plus the rest of the colum
 
 
 def snap_gauges(ys: np.ndarray, xs: np.ndarray, river: np.ndarray, uparea: np.ndarray,
-                gauges: list[dict], radii: tuple[int, ...] = (2, 4)) -> list[dict]:
-    """Move each gauge to the model river cell with the largest upstream area near it."""
+                gauges: list[dict], radii: tuple[int, ...] = (2, 4, 8)) -> list[dict]:
+    """Move each gauge to the model river cell with the largest upstream area near it.
+
+    A gauge on a big river can set `model_min_km2` so a nearby tributary is not taken instead.
+    """
     out = []
     for g in gauges:
         r0 = int(np.abs(ys - g["lat"]).argmin())
@@ -118,7 +121,7 @@ def snap_gauges(ys: np.ndarray, xs: np.ndarray, river: np.ndarray, uparea: np.nd
             r1, r2 = max(r0 - rad, 0), min(r0 + rad + 1, len(ys))
             c1, c2 = max(c0 - rad, 0), min(c0 + rad + 1, len(xs))
             win = np.where(river[r1:r2, c1:c2] > 0, np.nan_to_num(uparea[r1:r2, c1:c2], nan=-1.0), -1.0)
-            if win.max() > 0:
+            if win.max() > max(float(g.get("model_min_km2", 0)), 0):
                 rr, cc = np.unravel_index(int(win.argmax()), win.shape)
                 pick = (r1 + rr, c1 + cc)
                 break

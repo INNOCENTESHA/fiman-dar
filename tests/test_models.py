@@ -92,3 +92,16 @@ def test_snap_gauges_picks_biggest_nearby_river():
     g = wf.snap_gauges(ys, xs, river, upa, [{"id": "a", "lat": -6.0, "lon": 39.0}])
     assert g[0]["model_lat"] == -6.02 and g[0]["model_lon"] == 39.02
     assert wf.snap_gauges(ys, xs, river * 0, upa, [{"id": "b", "lat": -6.0, "lon": 39.0}]) == []
+
+
+def test_snap_gauges_respects_min_area():
+    from fiman.models import wflow as wf
+
+    ys = -6.0 - np.arange(12) * 0.01
+    xs = 39.0 + np.arange(12) * 0.01
+    river = np.zeros((12, 12), dtype="uint8")
+    upa = np.zeros((12, 12))
+    river[1, 1], upa[1, 1] = 1, 100.0      # tributary next to the gauge
+    river[7, 7], upa[7, 7] = 1, 15000.0    # main river further away
+    g = wf.snap_gauges(ys, xs, river, upa, [{"id": "r", "lat": -6.0, "lon": 39.0, "model_min_km2": 10000}])
+    assert g[0]["model_uparea_km2"] == 15000.0

@@ -19,6 +19,7 @@ lisflood:
   infiltration_mm_h: 3.0     # soil soaking, applied while water stands on a cell
   min_depth_m: 0.15          # shallower water is not mapped as flooding
   depth_classes_m: [0.15, 0.3, 0.5, 1.0, 2.0]
+  map_min_depth_m: 0.3       # map polygons start here (keeps files small); counts use all classes
   # Scenarios: 24-hour rainfall totals in mm. 50/80/120 are FIMAN's watch/warning/evacuate
   # thresholds; 160 mm is about the 20-21 December 2011 storm.
   scenarios_mm: [50, 80, 120, 160]

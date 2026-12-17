@@ -105,3 +105,13 @@ def test_snap_gauges_respects_min_area():
     river[7, 7], upa[7, 7] = 1, 15000.0    # main river further away
     g = wf.snap_gauges(ys, xs, river, upa, [{"id": "r", "lat": -6.0, "lon": 39.0, "model_min_km2": 10000}])
     assert g[0]["model_uparea_km2"] == 15000.0
+
+
+def test_merge_combines_scenarios(tmp_path):
+    import json
+
+    for mm in (120, 50):
+        (tmp_path / f"rain_{mm}mm.json").write_text(json.dumps({"name": f"rain_{mm}mm", "rain_24h_mm": mm}))
+    out = lf.merge(tmp_path)
+    assert [s["rain_24h_mm"] for s in out["scenarios"]] == [50, 120]
+    assert (tmp_path / "model.json").exists()

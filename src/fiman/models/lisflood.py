@@ -168,7 +168,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-hours", type=float, help="override the simulated duration (for quick tests)")
     p.add_argument("--max-minutes", type=float, default=45.0,
                    help="stop a scenario that runs longer than this (wall clock)")
+    p.add_argument("--merge", action="store_true",
+                   help="only combine per-scenario results already in --out-dir into model.json")
+    p.add_argument("--list-scenarios", action="store_true", help="print the configured scenarios as JSON")
     args = p.parse_args(argv)
+    if args.list_scenarios:
+        print(json.dumps(config.load_yaml(config.CONFIG_DIR / "models.yaml")["lisflood"]["scenarios_mm"]))
+        return 0
+    if args.merge:
+        summary = merge(Path(args.out_dir))
+        print(json.dumps(summary, indent=2))
+        return 0
 
     cfg = config.load_yaml(config.CONFIG_DIR / "models.yaml")
     lc = cfg["lisflood"]
@@ -255,7 +265,8 @@ def main(argv: list[str] | None = None) -> int:
         depth = read_asc(run_dir / "out" / f"{name}.max")
         depth[sea] = np.nan
         cls = classify(depth, classes)
-        fc = depth_polygons(cls, affine, lc["crs"], classes, res / 2)
+        first = classes.index(float(lc.get("map_min_depth_m", classes[0]))) + 1
+        fc = depth_polygons(np.where(cls >= first, cls, 0).astype("uint8"), affine, lc["crs"], classes, res)
         (out / f"{name}.geojson").write_text(json.dumps(fc), encoding="utf-8")
         area = {f">={c}m": round(float((cls >= i).sum()) * res * res / 1e6, 2)
                 for i, c in enumerate(classes, start=1)}
@@ -270,9 +281,30 @@ def main(argv: list[str] | None = None) -> int:
                           if np.isfinite(win).any() else None})
         results.append({"name": name, "rain_24h_mm": total, "file": f"{name}.geojson",
                         "flooded_km2": area, "buildings": blds, "hotspots": spots, "runtime_s": took})
+        (out / f"{name}.json").write_text(json.dumps(results[-1], indent=2), encoding="utf-8")
         print(f"{name}: {took}s, flooded {area}, buildings {blds}", file=sys.stderr)
 
-    summary = {
+    summary = make_summary(lc, results)
+    (out / "model.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    json.dump(summary, sys.stdout, indent=2)
+    print()
+    return 0
+
+
+def merge(out: Path) -> dict:
+    """Combine per-scenario results (from parallel jobs) into model.json."""
+    lc = config.load_yaml(config.CONFIG_DIR / "models.yaml")["lisflood"]
+    results = [json.loads(p.read_text(encoding="utf-8")) for p in out.glob("rain_*mm.json")]
+    results.sort(key=lambda r: r["rain_24h_mm"])
+    summary = make_summary(lc, results)
+    (out / "model.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
+def make_summary(lc: dict, results: list[dict]) -> dict:
+    res = float(lc["resolution_m"])
+    classes = [float(c) for c in lc["depth_classes_m"]]
+    return {
         "model": "LISFLOOD-FP 8.2 (acceleration solver), rain on grid",
         "terrain": f"Copernicus GLO-30 at {res:.0f} m; friction from ESA WorldCover",
         "domain": lc["domain"], "depth_classes_m": classes,
@@ -284,10 +316,6 @@ def main(argv: list[str] | None = None) -> int:
                   "and drains and culverts are missing. Treat depths as indicative.",
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
-    (out / "model.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    json.dump(summary, sys.stdout, indent=2)
-    print()
-    return 0
 
 
 if __name__ == "__main__":

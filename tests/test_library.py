@@ -50,6 +50,7 @@ def test_tiles_cover_bbox_and_round_coords():
 
 
 def test_region_mode_has_no_outlet():
+    pytest.importorskip("pysheds")
     import numpy as np
     from affine import Affine
 

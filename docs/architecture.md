@@ -27,6 +27,11 @@ data is kept on a personal computer.
   HydroBASINS (`basin.py`), export to Cloud Storage (`export.py`), CLI (`__main__.py`).
 - `src/fiman/alerts/`: alert levels (`evaluate.py`), CAP builder (`cap.py`), Swahili and
   English text (`messages.py`), Africa's Talking SMS (`sms.py`).
+- `src/fiman/forecast.py`: rainfall forecast check. Median of GFS, ECMWF IFS and ICON of the
+  wettest 24 h across upper, middle and lower catchment points.
+- `src/fiman/alerts/dispatch.py`: combines the flood map (if a scene is under 3 days old) and the
+  forecast, prepares CAP + SMS, and sends after approval in the `alerts` environment.
+- `supabase/functions/ingest-reading/`: authenticated endpoint for gauge readings.
 - `supabase/migrations/`: database schema with public read access (open data) and
   service-role-only writes.
 - `web/`: public map in Swahili.
@@ -44,6 +49,7 @@ with TMA and the Wami/Ruvu Basin Water Board, and every CAP message stays at sta
    flood reports; tune thresholds.
 2. Hydraulic scenario library: LISFLOOD-FP runs for 10, 50 and 100 year storms on cloud
    runners, stored as COGs.
-3. Rainfall forecast trigger (GFS / ECMWF open data, GPM IMERG) feeding the alert engine.
-4. Sensor ingestion endpoint (Supabase Edge Function) and the first gauges at Jangwani and Kigogo.
-5. Alert dispatcher workflow with human approval.
+3. Add observed rainfall (GPM IMERG, TMA gauges) next to the forecast check.
+4. Install the first gauges at Jangwani and Kigogo, reporting to the `ingest-reading` function,
+   and add water level to the alert assessment.
+5. Resident sign-up for SMS alerts (USSD / web) stored in Supabase instead of a secret list.

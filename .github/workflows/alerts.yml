@@ -1,0 +1,95 @@
+# Rainfall forecast check and alert dispatcher.
+#
+# 1. "assess" fetches GFS / ECMWF / ICON forecasts, combines them with the latest
+#    Sentinel-1 flood map, and prepares a CAP alert and Swahili SMS if a threshold is met.
+# 2. "send" runs only when an alert was prepared, inside the "alerts" environment.
+#    Add required reviewers to that environment (Settings -> Environments -> alerts)
+#    so a named person must approve every message before it is sent.
+name: Forecast and alerts
+
+on:
+  schedule:
+    - cron: "15 */3 * * *"   # every 3 hours
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  assess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      level: ${{ steps.assess.outputs.level }}
+    env:
+      EE_SERVICE_ACCOUNT_KEY: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
+      GOOGLE_CLOUD_PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+      FIMAN_GCS_BUCKET: ${{ vars.FIMAN_GCS_BUCKET }}
+      CAP_STATUS: ${{ vars.CAP_STATUS || 'Exercise' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[cloud]"
+      - name: Authenticate to Google Cloud
+        if: env.EE_SERVICE_ACCOUNT_KEY != ''
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
+      - name: Rainfall forecast
+        run: python -m fiman.forecast | tee "$RUNNER_TEMP/forecast.json"
+      - name: Assess alert level
+        id: assess
+        run: python -m fiman.alerts assess --forecast "$RUNNER_TEMP/forecast.json" --out "$RUNNER_TEMP/alert"
+      - name: Job summary
+        run: |
+          {
+            echo '### Rainfall forecast (next 3 days)'
+            echo '```json'; cat "$RUNNER_TEMP/forecast.json"; echo '```'
+            if [ -f "$RUNNER_TEMP/alert/alert.json" ]; then
+              echo '### Alert prepared, waiting for approval'
+              python -c "import json,sys; a=json.load(open(sys.argv[1])); print(f\"Level: **{a['level']}** ({a['status']})\n\nSMS: {a['sms']}\")" "$RUNNER_TEMP/alert/alert.json"
+            else
+              echo 'No alert needed.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.assess.outputs.level != ''
+        with:
+          name: alert
+          path: ${{ runner.temp }}/alert
+          retention-days: 7
+
+  send:
+    needs: assess
+    if: needs.assess.outputs.level != ''
+    runs-on: ubuntu-latest
+    environment: alerts
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: alert
+          path: ${{ runner.temp }}/alert
+      - name: Send alert
+        env:
+          AT_USERNAME: ${{ secrets.AT_USERNAME }}
+          AT_API_KEY: ${{ secrets.AT_API_KEY }}
+          AT_SENDER_ID: ${{ secrets.AT_SENDER_ID }}
+          AT_RECIPIENTS: ${{ secrets.AT_RECIPIENTS }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          APPROVED_BY: ${{ github.actor }}
+        run: python -m fiman.alerts send "$RUNNER_TEMP/alert"

@@ -7,6 +7,9 @@ levels:
 zones:
   msimbazi_lower:
     name: Msimbazi Chini (Jangwani, Mkwajuni, Kigogo)
+    # Approximate lower Msimbazi valley, closed ring of [lat, lon] (CAP order).
+    polygon: [[-6.800, 39.225], [-6.800, 39.290], [-6.818, 39.290], [-6.840, 39.250],
+              [-6.858, 39.225], [-6.800, 39.225]]
     rainfall_24h_mm:   {watch: 50,  warning: 80,  evacuate: 120}
     water_level_m:     {watch: 1.5, warning: 2.5, evacuate: 3.5}
     flooded_area_km2:  {watch: 0.5, warning: 2.0, evacuate: 5.0}

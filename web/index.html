@@ -52,7 +52,9 @@
         rainLine: (mm, lvl) => `Mvua kubwa zaidi ndani ya saa 24: <b>${mm} mm</b> ${lvl}`,
         updated: "Imesasishwa",
         noFlood: "Ramani ya mafuriko bado haijaunganishwa.",
-        floodLine: (s) => `Picha za ${s.event_window[0]} hadi ${s.event_window[1]}: <b>${s.flooded_area_km2} km²</b> zimefurika, watu <b>${s.exposed_population.toLocaleString()}</b> hatarini.`,
+        floodLine: (s, when) => `Picha ya satelaiti ya ${when}: <b>${s.flooded_area_km2} km²</b> zimefurika` +
+          (s.exposed_population != null ? `, watu <b>${s.exposed_population.toLocaleString()}</b> hatarini.` : "."),
+        noScene: "Hakuna picha mpya ya satelaiti katika siku 12 zilizopita.",
         unavailable: "Taarifa hazipatikani kwa sasa.",
         levels: { none: "Hakuna tahadhari", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
         other: "English",
@@ -66,7 +68,9 @@
         rainLine: (mm, lvl) => `Heaviest 24-hour rain: <b>${mm} mm</b> ${lvl}`,
         updated: "Updated",
         noFlood: "The satellite flood map is not connected yet.",
-        floodLine: (s) => `Images ${s.event_window[0]} to ${s.event_window[1]}: <b>${s.flooded_area_km2} km²</b> flooded, <b>${s.exposed_population.toLocaleString()}</b> people exposed.`,
+        floodLine: (s, when) => `Satellite image of ${when}: <b>${s.flooded_area_km2} km²</b> flooded` +
+          (s.exposed_population != null ? `, <b>${s.exposed_population.toLocaleString()}</b> people exposed.` : "."),
+        noScene: "No new satellite image in the last 12 days.",
         unavailable: "Data is not available right now.",
         levels: { none: "No alert", watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
         other: "Kiswahili",
@@ -98,7 +102,13 @@
       } else {
         $("rain").textContent = forecastError ? t.unavailable : "…";
       }
-      if (flood) $("flood").innerHTML = t.floodLine(flood) + " " + badge(flood.alert_level);
+      if (flood && flood.flooded_area_km2 != null) {
+        const times = flood.event_scene_times || [];
+        const when = times.length ? new Date(times[times.length - 1]).toLocaleDateString(
+          lang === "sw" ? "sw-TZ" : "en-GB", { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium" })
+          : flood.event_window[0];
+        $("flood").innerHTML = t.floodLine(flood, esc(when)) + " " + badge(flood.alert_level);
+      } else if (flood) $("flood").textContent = t.noScene;
       else $("flood").textContent = floodError ? t.unavailable : t.noFlood;
     }
 
@@ -136,16 +146,18 @@
       }
     }).catch((err) => { forecastError = true; render(); console.error(err); });
 
-    if (cfg.dataBaseUrl) {
-      getJson(`${cfg.dataBaseUrl}/flood/${cfg.aoi}/latest.json`).then(async (data) => {
-        flood = data;
-        render();
-        if (!map) return;
-        const vec = flood.outputs.vector_geojson.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl);
-        const geo = await getJson(vec);
-        L.geoJSON(geo, { style: { color: "#1e6fd9", weight: 1, fillOpacity: 0.5 } }).addTo(map);
-      }).catch((err) => { floodError = true; render(); console.error(err); });
-    }
+    // Flood map: the Google Cloud bucket if configured, otherwise the open-data result
+    // published with this site.
+    const floodBase = cfg.dataBaseUrl ? `${cfg.dataBaseUrl}/flood/${cfg.aoi}` : "data/flood";
+    getJson(`${floodBase}/latest.json`).then(async (data) => {
+      flood = data;
+      render();
+      if (!map || !flood.outputs) return;
+      let vec = flood.outputs.vector_geojson;
+      vec = vec.startsWith("gs://") ? vec.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl) : `${floodBase}/${vec}`;
+      const geo = await getJson(vec);
+      L.geoJSON(geo, { style: { color: "#1e6fd9", weight: 1, fillOpacity: 0.5 } }).addTo(map);
+    }).catch((err) => { console.error(err); render(); });
   </script>
 </body>
 </html>

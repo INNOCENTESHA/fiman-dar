@@ -6,7 +6,7 @@ Do the steps in order; each one unlocks a part of the system.
 | Step | Unlocks | Cost | Time |
 |---|---|---|---|
 | 1. Alert approval | Safe alerts (nothing sent without approval) | Free | 2 min |
-| 2. Google Earth Engine + storage | Satellite flood maps | Free for non-commercial use | 15 min |
+| 2. Google Earth Engine + storage (optional) | Basin outline and people-exposed figures. Basic flood maps already work without it | Free for non-commercial use | 15 min |
 | 3. Africa's Talking | SMS and USSD | Pay per SMS (sandbox free) | 10 min |
 | 4. Supabase | Sensors, resident sign-up, community reports | Free tier | 10 min |
 
@@ -24,7 +24,12 @@ tab → **New repository secret / variable**.
 From now on, when an alert is prepared, GitHub emails the reviewers and waits. Nothing is sent
 until one of you clicks **Approve and deploy** on the workflow run.
 
-## 2. Google Earth Engine and Cloud Storage (satellite flood maps)
+## 2. Google Earth Engine and Cloud Storage (optional)
+
+The public map already shows Sentinel-1 flood maps from open data on Microsoft Planetary
+Computer, with no account. Earth Engine adds the traced Msimbazi basin outline, the HAND
+terrain mask and the number of people exposed (WorldPop).
+
 
 1. Open <https://console.cloud.google.com/projectcreate>, create a project, e.g. `fiman-dar`.
    Note the **Project ID**.

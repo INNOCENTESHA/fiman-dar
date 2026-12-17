@@ -2,8 +2,6 @@
 # Run by hand for a past event; the daily map refresh is done by the "Public map" workflow.
 name: Flood mapping (open data)
 on:
-  push:
-    branches: [pc-flood-mapping]   # TEMP: test run, remove before merge
   workflow_dispatch:
     inputs:
       event_start:
@@ -27,8 +25,8 @@ jobs:
       - run: pip install -e ".[open-data]"
       - name: Map flood extent
         env:
-          EVENT_START: ${{ inputs.event_start || (github.event_name == 'push' && '2024-04-19') || '' }}
-          EVENT_END: ${{ inputs.event_end || (github.event_name == 'push' && '2024-05-02') || '' }}
+          EVENT_START: ${{ inputs.event_start }}
+          EVENT_END: ${{ inputs.event_end }}
         run: |
           if [ -n "$EVENT_START" ]; then
             args="--event-start $EVENT_START"

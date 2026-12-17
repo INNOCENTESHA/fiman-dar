@@ -47,6 +47,15 @@ jobs:
         if: steps.have.outputs.cache-matched-key == ''
         run: |
           python -m fiman.library --out-dir web/data/library > /dev/null
+          python - <<'PY'
+          import json
+          d = json.load(open("web/data/library/library.json"))
+          print("impacts:", d["impacts_source"])
+          for s in d["stages"]:
+              print(s)
+          for x in d["districts"]:
+              print(x["name"], "buildings by stage:", x["buildings"])
+          PY
           if python -c "import json,sys; sys.exit(0 if json.load(open('web/data/library/library.json'))['impacts_source'] else 1)"; then
             echo "kind=full" >> "$GITHUB_OUTPUT"
           else

@@ -147,7 +147,7 @@ def build(cfg: dict, out: Path) -> None:
     with np.errstate(all="ignore"):
         dem_up = np.nanmean(dem_up, axis=(1, 3)).astype("float32")
         slope = slope_mm(dem_up, flw_up.transform)
-    land = np.isfinite(dem_up) & (dem_up > 0) & (flw_up.mask if hasattr(flw_up, "mask") else True)
+    land = np.isfinite(dem_up) & (dem_up > 0) & np.asarray(flw_up.mask).reshape(flw_up.shape)
     ldd = flw_up.to_array("ldd").astype("uint8")
     subcatch = flw_up.basins().astype("int32")
 

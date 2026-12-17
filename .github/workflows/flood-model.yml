@@ -5,7 +5,8 @@ name: Flood model
 on:
   push:
     branches: [main, flood-models]  # TEMP: branch trigger for testing
-    paths: ["src/fiman/models/**", "config/models.yaml", ".github/workflows/flood-model.yml"]
+    paths: ["src/fiman/models/**", "src/fiman/flood_mapping/pc.py", "config/models.yaml",
+            ".github/workflows/flood-model.yml"]
   schedule:
     - cron: "30 2 * * 1"
   workflow_dispatch:

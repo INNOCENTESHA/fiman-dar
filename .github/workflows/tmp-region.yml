@@ -12,7 +12,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[open-data]"
-      - run: python -m fiman.forecast | head -c 3000
-      - run: python -m fiman.gauges | grep -v '"q"\|"day"' | head -c 6000
-      - run: python -m fiman.flood_mapping.pc --latest --out-dir /tmp/flood && ls -la /tmp/flood
-      - run: python -m fiman.flood_mapping.pc --event-start 2024-04-19 --event-end 2024-05-02 | grep -v '^\s*$' | head -c 4000
+      - run: python -m fiman.gauges > /tmp/g.json && grep -E '"name"|"level"|"discharge"|forecast_peak\"' /tmp/g.json

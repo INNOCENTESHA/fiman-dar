@@ -32,7 +32,9 @@ def hyetograph(total_mm: float, hours: int, peak_hour: float, width_h: float) ->
 
 def rain_file(rates_mm_h: list[float], run_hours: int) -> str:
     """LISFLOOD-FP time series: rate (mm/h) at the start of each hour, zero afterwards."""
-    rows = [(r, h) for h, r in enumerate(rates_mm_h)] + [(0.0, len(rates_mm_h)), (0.0, run_hours)]
+    rows = [(r, h) for h, r in enumerate(rates_mm_h) if h < run_hours]
+    end = min(len(rates_mm_h), run_hours)
+    rows += [(0.0, end)] + ([(0.0, run_hours)] if run_hours > end else [])
     return "# FIMAN design storm\n" + f"{len(rows)} hours\n" + "".join(f"{r:.4f} {h}\n" for r, h in rows)
 
 

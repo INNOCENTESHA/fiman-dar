@@ -35,6 +35,36 @@ def river_width(uparea_km2: np.ndarray) -> np.ndarray:
     return np.clip(1.22 * np.maximum(uparea_km2, 0.0) ** 0.557, 2.0, 400.0)
 
 
+# PCRaster ldd codes -> (row, col) step on a north-up grid; 5 is a pit
+_LDD_STEP = {1: (1, -1), 2: (1, 0), 3: (1, 1), 4: (0, -1), 6: (0, 1), 7: (-1, -1), 8: (-1, 0), 9: (-1, 1)}
+
+
+def clean_ldd(ldd: np.ndarray, keep: np.ndarray) -> np.ndarray:
+    """Mask ldd to `keep`; cells that drain out of it become pits. Raise if any loop remains."""
+    out = np.where(keep, ldd, 255).astype("uint8")
+    ny, nx = out.shape
+    down = np.full(out.shape, -1, dtype="int64")
+    for code, (dr, dc) in _LDD_STEP.items():
+        rr, cc = np.nonzero(out == code)
+        r2, c2 = rr + dr, cc + dc
+        inside = (r2 >= 0) & (r2 < ny) & (c2 >= 0) & (c2 < nx)
+        ok = inside.copy()
+        ok[inside] = out[r2[inside], c2[inside]] != 255
+        out[rr[~ok], cc[~ok]] = 5
+        down[rr[ok], cc[ok]] = r2[ok] * nx + c2[ok]
+    # every active cell must reach a pit: follow links, at most n steps
+    flat = down.ravel()
+    cur = np.flatnonzero(flat >= 0)
+    for _ in range(out.size):
+        if cur.size == 0:
+            break
+        cur = flat[cur]
+        cur = cur[flat[cur] >= 0]
+    if cur.size:
+        raise ValueError(f"drainage map has loops ({cur.size} cells)")
+    return out
+
+
 def slope_mm(dem: np.ndarray, transform) -> np.ndarray:
     """Terrain slope (m/m) of a lat/lon grid, with cell sizes converted to metres."""
     rows = transform.f + (np.arange(dem.shape[0]) + 0.5) * transform.e
@@ -129,12 +159,12 @@ def build(cfg: dict, out: Path) -> None:
                        resampling="bilinear")
     dem = ds["data"].max("time").values.astype("float32")
     gb = ds.odc.geobox
-    dem[~np.isfinite(dem) | (dem < -50)] = -9999.0
+    dem[~np.isfinite(dem) | (dem <= 0)] = -9999.0  # sea and gaps: rivers end at the coast
     # trim so the grid divides exactly into model cells
     ny, nx = (dem.shape[0] // factor) * factor, (dem.shape[1] // factor) * factor
     dem = dem[:ny, :nx]
     transform = gb.affine
-    flw = pyflwdir.from_dem(dem, nodata=-9999.0, transform=transform, latlon=True, outlets="min")
+    flw = pyflwdir.from_dem(dem, nodata=-9999.0, transform=transform, latlon=True, outlets="edge")
     upa = flw.upstream_area(unit="km2")
     flw_up, idxs_out = flw.upscale(scale_factor=factor, uparea=upa, method="ihu")
     upa_out = np.where(idxs_out >= 0, upa.flat[np.maximum(idxs_out, 0)], 0.0)
@@ -174,7 +204,7 @@ def build(cfg: dict, out: Path) -> None:
 
     sm = xr.Dataset(
         {
-            "wflow_ldd": (["y", "x"], np.where(keep, ldd, 255).astype("uint8")),
+            "wflow_ldd": (["y", "x"], clean_ldd(ldd, keep)),
             "wflow_river": (["y", "x"], np.where(keep & river, 1, 0).astype("uint8")),
             "wflow_subcatch": (["y", "x"], np.where(keep, subcatch, 0).astype("int32")),
             "wflow_dem": f32(dem_up),

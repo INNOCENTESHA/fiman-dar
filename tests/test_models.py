@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from fiman.models import lisflood as lf
 
@@ -57,7 +58,7 @@ def test_wflow_helpers():
 
 
 def test_slope_of_tilted_plane():
-    from affine import Affine
+    Affine = pytest.importorskip("affine").Affine
 
     from fiman.models import wflow as wf
 
@@ -65,3 +66,15 @@ def test_slope_of_tilted_plane():
     dem = np.tile(np.arange(10, dtype="float32") * 11.132, (5, 1))  # 11.1 m per 0.01 deg east
     s = wf.slope_mm(dem, t)
     assert abs(float(s[2, 5]) - 0.01 / np.cos(np.radians(-6.025))) < 2e-4
+
+
+def test_clean_ldd_makes_outflow_pits_and_finds_loops():
+    from fiman.models import wflow as wf
+
+    ldd = np.array([[6, 6, 2], [6, 6, 6]], dtype="uint8")  # bottom row drains east, out of the mask
+    keep = np.array([[True, True, True], [True, True, False]])
+    out = wf.clean_ldd(ldd, keep)
+    assert out[1, 2] == 255 and out[1, 1] == 5 and out[0, 2] == 5
+    loop = np.array([[6, 4]], dtype="uint8")
+    with pytest.raises(ValueError):
+        wf.clean_ldd(loop, np.ones_like(loop, dtype=bool))

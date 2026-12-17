@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -35,29 +35,17 @@ jobs:
       - name: River gauges
         continue-on-error: true
         run: python -m fiman.gauges --out web/data/gauges.json > /dev/null
-      # "What if" inundation library: rebuilt only when its code or settings change.
-      # It is only saved to the cache once the OpenStreetMap impacts are in, so a day when
-      # Overpass is down is retried on the next run instead of being kept.
+      # "What if" inundation library, built by the "Inundation library" workflow. The newest
+      # complete build for the current code wins; otherwise extents-only; otherwise any older one.
       - name: Restore inundation library
-        id: library-cache
         uses: actions/cache/restore@v4
         with:
           path: web/data/library
-          key: library-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}
-      - name: Build inundation library
-        id: library-build
-        if: steps.library-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: |
-          python -m fiman.library --out-dir web/data/library > /dev/null
-          python -c "import json,sys; sys.exit(0 if json.load(open('web/data/library/library.json'))['impacts_source'] else 1)" \
-            && echo "complete=true" >> "$GITHUB_OUTPUT" || true
-      - name: Save inundation library
-        if: steps.library-build.outputs.complete == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: web/data/library
-          key: ${{ steps.library-cache.outputs.cache-primary-key }}
+          key: library-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}
+          restore-keys: |
+            library-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
+            library-partial-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
+            library-
       # Satellite flood map (open data, no account). Only reprocessed when a new
       # Sentinel-1 scene arrives; otherwise the cached result is reused.
       - name: Newest Sentinel-1 scene

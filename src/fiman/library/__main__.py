@@ -39,14 +39,19 @@ def load_dem(cfg: dict, bbox: list[float]):
     return dem, ds.odc.geobox.affine
 
 
-def overpass(query: str, urls: list[str], tries: int = 4) -> list[dict]:
+DEADLINE = [float("inf")]  # time.monotonic() after which Overpass is no longer tried
+
+
+def overpass(query: str, urls: list[str], tries: int = 3) -> list[dict]:
     import requests
 
     last = None
     for attempt in range(tries):
         for url in urls:
+            if time.monotonic() > DEADLINE[0]:
+                raise RuntimeError(f"OSM time budget used up; last error: {last}")
             try:
-                r = requests.post(url, data={"data": query}, timeout=400,
+                r = requests.post(url, data={"data": query}, timeout=330,
                                   headers={"User-Agent": "FIMAN-Dar/0.1 (open source flood warning)"})
                 r.raise_for_status()
                 return r.json()["elements"]
@@ -76,6 +81,7 @@ def overpass_tiled(template: str, bbox, n: int, urls: list[str]):
             if key not in seen:
                 seen.add(key)
                 yield el
+        time.sleep(2)  # be gentle with the shared Overpass servers
 
 
 def district_polygons(bbox_str: str, levels: list[int], urls: list[str]) -> list[tuple[str, object]]:
@@ -201,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         bbt = (la0, lo0, la1, lo1)
         urls = cfg["overpass_urls"]
         nt = int(cfg.get("osm_tiles", 1))
+        DEADLINE[0] = time.monotonic() + 60 * float(cfg.get("osm_time_budget_min", 90))
         try:
             districts = district_polygons(bb, cfg.get("district_admin_levels", [5, 6]), urls)
         except Exception as exc:  # noqa: BLE001 - totals still work without districts

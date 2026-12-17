@@ -23,3 +23,11 @@ exposure:
 export:
   scale_m: 10
   crs: EPSG:4326
+# Settings for the account-free path (Microsoft Planetary Computer, sentinel-1-rtc).
+# HAND is not available there, so an elevation ceiling is used instead.
+planetary_computer:
+  collection: sentinel-1-rtc
+  resolution_m: 20
+  crs: EPSG:32737           # UTM 37S
+  max_elevation_m: 60       # Copernicus GLO-30; the Msimbazi floodplain lies well below this
+  polygon_simplify_m: 20

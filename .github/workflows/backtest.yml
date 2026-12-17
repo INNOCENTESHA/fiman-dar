@@ -1,0 +1,36 @@
+# Back-test the rainfall alert thresholds on past rainfall (ERA5). Run by hand after
+# changing config/alerts/thresholds.yaml; the report appears in the run summary.
+name: Threshold back-test
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Start date (YYYY-MM-DD)"
+        default: "2015-01-01"
+      end:
+        description: "End date (YYYY-MM-DD)"
+        default: "2025-12-31"
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          python -m fiman.backtest --start "$START" --end "$END" \
+            --out "$RUNNER_TEMP/backtest.md" --json "$RUNNER_TEMP/backtest.json" > /dev/null
+          cat "$RUNNER_TEMP/backtest.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest
+          path: ${{ runner.temp }}/backtest.*

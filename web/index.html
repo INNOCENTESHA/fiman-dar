@@ -119,6 +119,7 @@
     };
     let lang = "sw";
     let forecast = null, flood = null, floodError = false, forecastError = false;
+    let gauges = null, library = null, stageLayer = null, facilityLayer = null;
     const cfg = window.FIMAN_CONFIG;
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -203,7 +204,6 @@
     }).catch((err) => { console.error(err); render(); });
 
     // River gauges (GloFAS virtual gauges, NC FIMAN-style levels).
-    let gauges = null;
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
     const fmt = (x) => x == null ? "–" : Number(x).toFixed(1);
     function renderGauges() {
@@ -227,7 +227,6 @@
     }).catch((err) => console.error("gauges unavailable", err));
 
     // "What if" inundation library (like the NC FIMAN stage map libraries).
-    let library = null, stageLayer = null, facilityLayer = null;
     const stageCache = {};
     function renderStage() {
       if (!library) return;

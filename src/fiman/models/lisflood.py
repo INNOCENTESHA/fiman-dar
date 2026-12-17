@@ -102,7 +102,7 @@ def load_inputs(cfg: dict):
     if items:
         import odc.stac
 
-        ds = odc.stac.load(items[-1:], bands=["map"], crs=lc["crs"], resolution=lc["resolution_m"],
+        ds = odc.stac.load(pc.latest_set(items), bands=["map"], crs=lc["crs"], resolution=lc["resolution_m"],
                            bbox=lc["domain"], resampling="mode")
         wc = ds["map"].isel(time=0).values
         wc = wc[: dem.shape[0], : dem.shape[1]]

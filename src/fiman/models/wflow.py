@@ -91,11 +91,25 @@ def nearest_index(points: list[tuple[float, float]], lat: np.ndarray, lon: np.nd
     return np.argmin(d, axis=-1)
 
 
+# Uniform soil values (first version; to be replaced by SoilGrids-based maps).
+# Units follow Wflow v1: mm, mm/day, 1/mm.
+SOIL_UNIFORM = {
+    "soil__thickness": 2000.0,
+    "soil_surface_water__vertical_saturated_hydraulic_conductivity": 250.0,
+    "soil_water__vertical_saturated_hydraulic_conductivity_scale_parameter": 0.001,
+    "soil_water__residual_volume_fraction": 0.08,
+    "soil_water__saturated_volume_fraction": 0.45,
+    "subsurface_water__horizontal_to_vertical_saturated_hydraulic_conductivity_ratio": 100.0,
+}
+N_LAYERS = 4  # soil_layer__thickness [100, 300, 800] plus the rest of the column
+
+
 def toml_text(cfg: dict, start: str, end: str, gauges: list[dict]) -> str:
     """Wflow v1 settings: daily sbm with kinematic wave, Q written at each gauge."""
     cols = "".join(
         f'\n[[output.csv.column]]\nheader = "{g["id"]}"\ncoordinate.x = {g["lon"]}\n'
         f'coordinate.y = {g["lat"]}\nparameter = "river_water__volume_flow_rate"\n' for g in gauges)
+    uniform = "".join(f"\n[input.static.{k}]\nvalue = {v}\n" for k, v in SOIL_UNIFORM.items())
     return f'''dir_input = "."
 dir_output = "output"
 
@@ -122,13 +136,13 @@ atmosphere_air__temperature = "temp"
 [input.static]
 river__length = "wflow_riverlength"
 river__width = "wflow_riverwidth"
-river_bottom_surface__slope = "RiverSlope"
+river__slope = "RiverSlope"
 river_water_flow__manning_n_parameter = "N_River"
 land_surface_water_flow__manning_n_parameter = "N"
 land_surface__slope = "Slope"
-land_surface__elevation = "wflow_dem"
-subsurface_bottom_surface__slope = "Slope"
-
+compacted_soil__area_fraction = "PathFrac"
+soil_layer_water__brooks_corey_exponent = "c"
+{uniform}
 [model]
 type = "sbm"
 cold_start__flag = true
@@ -187,12 +201,15 @@ def build(cfg: dict, out: Path) -> None:
     wc_window = config.DateWindow(dt.date(2020, 1, 1), dt.date(2022, 12, 31))
     wc_items = pc.search(cat, "esa-worldcover", bbox, wc_window)
     n_land = np.full(ldd.shape, 0.072, dtype="float32")
+    path_frac = np.full(ldd.shape, 0.01, dtype="float32")
     if wc_items:
-        lc = odc.stac.load(wc_items[-1:], bands=["map"], crs="EPSG:4326", resolution=up_res, bbox=bbox,
-                           resampling="mode")["map"].isel(time=0).values[: ldd.shape[0], : ldd.shape[1]]
+        lc = odc.stac.load(pc.latest_set(wc_items), bands=["map"], crs="EPSG:4326", resolution=up_res,
+                           bbox=bbox, resampling="mode")["map"].max("time").values
+        lc = lc[: ldd.shape[0], : ldd.shape[1]]
         table = cfg["lisflood"]["manning"]
         for cls, val in table["classes"].items():
             n_land[lc[: n_land.shape[0], : n_land.shape[1]] == int(cls)] = float(val)
+        path_frac[lc[: path_frac.shape[0], : path_frac.shape[1]] == 50] = 0.6  # built-up: sealed ground
 
     ys = t2.f + (np.arange(ldd.shape[0]) + 0.5) * t2.e
     xs = t2.c + (np.arange(ldd.shape[1]) + 0.5) * t2.a
@@ -215,8 +232,10 @@ def build(cfg: dict, out: Path) -> None:
             "N_River": f32(np.full(ldd.shape, 0.036)),
             "N": f32(n_land),
             "uparea": f32(upa_out),
+            "PathFrac": f32(path_frac),
+            "c": (["layer", "y", "x"], np.repeat(f32(np.full(ldd.shape, 10.0))[1][None], N_LAYERS, 0)),
         },
-        coords={"y": ys, "x": xs},
+        coords={"y": ys, "x": xs, "layer": np.arange(1, N_LAYERS + 1)},
     )
     sm["wflow_ldd"].attrs["_FillValue"] = 255
     for v in ("wflow_subcatch", "wflow_river"):

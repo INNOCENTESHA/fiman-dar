@@ -31,7 +31,7 @@ jobs:
           version: "1.11"
       - uses: julia-actions/cache@v2
       - name: Install Wflow.jl
-        run: julia -e 'using Pkg; Pkg.add("Wflow"); using Wflow; println(pkgversion(Wflow))'
+        run: julia -e 'using Pkg; Pkg.add(name="Wflow", version="1.0.4"); using Wflow; println(pkgversion(Wflow))'
       - name: Build model from open data
         run: python -m fiman.models.wflow build --dir "$RUNNER_TEMP/wflow"
       - name: Weather (ERA5 history + forecast)

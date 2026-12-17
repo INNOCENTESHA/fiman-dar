@@ -46,6 +46,14 @@ def _when(item) -> str:
     return str(item.properties.get("start_datetime") or "")
 
 
+def latest_set(items: list) -> list:
+    """All tiles of the newest edition (e.g. every WorldCover 2021 tile touching the area)."""
+    if not items:
+        return []
+    newest = max(_when(i) for i in items)[:4]
+    return [i for i in items if _when(i)[:4] == newest]
+
+
 def _load(items, band: str, bbox, crs: str, res: float, like=None):
     import odc.stac
 

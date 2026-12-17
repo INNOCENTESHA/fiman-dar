@@ -49,3 +49,14 @@ def test_assess_gauge_reads_today_and_forecast_peak():
     assert g["discharge"] == 8 and g["trend"] == "rising"
     assert g["forecast_peak"] == 400 and g["forecast_peak_day"] == days[3]
     assert g["forecast_level"] == "major" and len(g["series"]) == 6
+
+
+def test_snap_picks_wettest_cell():
+    from fiman.gauges import best_cell, candidates
+
+    cells = candidates({"lat": -6.7, "lon": 38.74, "snap_cells": 1})
+    assert len(cells) == 9 and (-6.7, 38.74) in cells
+    series = [{"river_discharge": [0.3, 0.2]}] * 9
+    series = series[:4] + [{"river_discharge": [None, None]},
+                           {"river_discharge": [40.0, 60.0]}] + series[6:]
+    assert best_cell(cells, series) == 5

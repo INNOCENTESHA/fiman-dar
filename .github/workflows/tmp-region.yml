@@ -13,3 +13,13 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[open-data]"
       - run: python -m fiman.gauges > /tmp/g.json && grep -E '"name"|"level"|"discharge"|forecast_peak\"' /tmp/g.json
+      - name: Overture smoke test
+        run: |
+          python - <<'PY'
+          from fiman.library import overture as o
+          r = o.latest_release(); print("release", r)
+          con = o._connect(); bb = [39.25, -6.83, 39.28, -6.80]
+          lon, lat = o.buildings(bb, r, con); print("buildings", len(lon), lon[:3], lat[:3])
+          rd = o.roads(bb, r, con); print("roads", len(rd), sorted({c for c, _, _ in rd}))
+          f = o.facilities(bb, r, con); print("facilities", len(f), f[:5])
+          PY

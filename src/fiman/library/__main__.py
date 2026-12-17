@@ -128,6 +128,53 @@ def round_coords(obj, nd: int = 5):
     return obj
 
 
+ROAD_CLASSES = set(HIGHWAYS.split("|"))
+
+
+def from_overture(bbox_wsen):
+    """Buildings, roads and facilities from Overture Maps (one pass, no Overpass)."""
+    from fiman.library import overture
+
+    release = overture.latest_release()
+    con = overture._connect()
+    lons, lats = overture.buildings(bbox_wsen, release, con)
+    road_list = overture.roads(bbox_wsen, release, con)
+    pts = overture.facilities(bbox_wsen, release, con)
+    credit = (f"Overture Maps {release} (OpenStreetMap contributors ODbL, Microsoft and Google "
+              f"building footprints)")
+    return lons, lats, road_list, pts, credit
+
+
+def from_overpass(bbt, nt: int, urls: list[str], cfg: dict):
+    """Same, from the Overpass API in tiles (fallback for small areas)."""
+    lons, lats = [], []
+    for el in overpass_tiled('[out:json][timeout:300][maxsize:1073741824];'
+                             'way["building"]({bb});out center qt;', bbt, nt, urls):
+        if "center" in el:
+            lons.append(el["center"]["lon"])
+            lats.append(el["center"]["lat"])
+    road_list = []
+    for el in overpass_tiled(f'[out:json][timeout:300][maxsize:1073741824];'
+                             f'way["highway"~"^({HIGHWAYS})$"]({{bb}});out geom qt;', bbt, nt, urls):
+        g = el.get("geometry") or []
+        if len(g) > 1:
+            road_list.append((el.get("tags", {}).get("highway", ""),
+                              np.array([q["lon"] for q in g]), np.array([q["lat"] for q in g])))
+    tags = "|".join(cfg["facility_tags"])
+    s, w, n, e = bbt
+    fl = overpass(f'[out:json][timeout:300];nwr["amenity"~"^({tags})$"]({s},{w},{n},{e});'
+                  'out center qt;', urls)
+    pts = []
+    for el in fl:
+        lo = el.get("lon") or el.get("center", {}).get("lon")
+        la = el.get("lat") or el.get("center", {}).get("lat")
+        t = el.get("tags", {})
+        if lo is not None:
+            pts.append((lo, la, {"name": t.get("name") or t.get("name:sw") or t.get("name:en") or "",
+                                 "amenity": t.get("amenity", "")}))
+    return np.asarray(lons), np.asarray(lats), road_list, pts, "OpenStreetMap contributors (ODbL)"
+
+
 def stage_polygons(hand, stage, affine, crs, simplify_m):
     from fiman.flood_mapping.pc import polygons
 
@@ -196,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     buildings, fac_counts, facilities = zero, zero, []
     roads_km, major_km = [0.0] * len(stages), [0.0] * len(stages)
     osm_ok = False
+    credit = None
     district_rows: list[dict] = []
     if not args.skip_osm:
         rows_, cols_ = np.nonzero(basin)
@@ -215,46 +263,40 @@ def main(argv: list[str] | None = None) -> int:
             districts = []
         dgrid = (district_grid(districts, hand.shape, affine, crs) if districts
                  else np.full(hand.shape, -1, dtype="int32"))
+        source = cfg.get("impacts_source", "overture")
         try:
-            lons, lats = [], []
-            for el in overpass_tiled('[out:json][timeout:300][maxsize:1073741824];'
-                                     'way["building"]({bb});out center qt;', bbt, nt, urls):
-                if "center" in el:
-                    lons.append(el["center"]["lon"])
-                    lats.append(el["center"]["lat"])
-            first, _, _ = sample(lons, lats)
+            if source == "overture":
+                b_lons, b_lats, road_list, pts, credit = from_overture((lo0, la0, lo1, la1))
+            else:
+                b_lons, b_lats, road_list, pts, credit = from_overpass(bbt, nt, urls, cfg)
+
+            first, _, _ = sample(b_lons, b_lats)
             buildings = impacts.count_by_stage(first, stages)
-            b_district = district_of(lons, lats)
-            del lons, lats
+            b_district = district_of(b_lons, b_lats)
+            del b_lons, b_lats
 
             firsts, lengths, major = [], [], []
-            for el in overpass_tiled(f'[out:json][timeout:300][maxsize:1073741824];'
-                                     f'way["highway"~"^({HIGHWAYS})$"]({{bb}});out geom qt;', bbt, nt, urls):
-                g = el.get("geometry") or []
-                if len(g) < 2:
+            for cls, rlons, rlats in road_list:
+                if cls not in ROAD_CLASSES:
                     continue
-                vals, xs, ys = sample([q["lon"] for q in g], [q["lat"] for q in g])
+                vals, xs, ys = sample(rlons, rlats)
                 firsts.append(vals)
                 lengths.append(impacts.polyline_length_m(np.asarray(xs), np.asarray(ys)))
-                major.append(el.get("tags", {}).get("highway") in cfg["major_roads"])
+                major.append(cls in cfg["major_roads"])
+            del road_list
             rf = impacts.road_first_flood(firsts)
             lengths, major = np.asarray(lengths), np.asarray(major, dtype=bool)
             roads_km = impacts.length_by_stage(rf, lengths, stages)
             major_km = impacts.length_by_stage(np.where(major, rf, np.nan), lengths, stages)
 
-            tags = "|".join(cfg["facility_tags"])
-            fl = overpass(f'[out:json][timeout:300];nwr["amenity"~"^({tags})$"]({bb});out center qt;', urls)
-            pts = [(el.get("lon") or el.get("center", {}).get("lon"),
-                    el.get("lat") or el.get("center", {}).get("lat"), el.get("tags", {})) for el in fl]
-            pts = [q for q in pts if q[0] is not None]
             fv, _, _ = sample([q[0] for q in pts], [q[1] for q in pts])
             fac_counts = impacts.count_by_stage(fv, stages)
             f_district = district_of([q[0] for q in pts], [q[1] for q in pts])
             facilities = [
                 {"type": "Feature",
                  "geometry": {"type": "Point", "coordinates": [round(lo, 6), round(la, 6)]},
-                 "properties": {"name": t.get("name") or t.get("name:sw") or t.get("name:en") or "",
-                                "amenity": t["amenity"], "floods_at_m": round(float(v), 1)}}
+                 "properties": {"name": t.get("name") or "", "amenity": t["amenity"],
+                                "floods_at_m": round(float(v), 1)}}
                 for (lo, la, t), v in zip(pts, fv, strict=True) if np.isfinite(v) and v <= stages[-1]
             ]
             for i, (name, _) in enumerate(districts):
@@ -281,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         "area_name": aoi.get("display_name", aoi["name"]),
         "stages": impacts.stage_table(stages, areas, buildings, roads_km, major_km, fac_counts),
         "districts": sorted(district_rows, key=lambda d: -d["buildings"][-1]),
-        "impacts_source": "OpenStreetMap contributors (ODbL)" if osm_ok else None,
+        "impacts_source": credit if osm_ok else None,
         "files": {"catchment": "catchment.geojson", "facilities": "facilities.geojson",
                   "stage": "stage_{stage:.1f}.geojson"},
         "caveat": "Stage = water level above the nearest channel. 30 m terrain smooths drains and "

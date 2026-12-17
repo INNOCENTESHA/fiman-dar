@@ -10,9 +10,10 @@ stream_min_area_km2: 2          # channels that can flood (smaller gullies ignor
 stages_m: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 polygon_simplify_m: 30
 osm_tiles: 8                    # split OSM downloads into 8 x 8 tiles (Dar has over a million buildings)
-osm_time_budget_min: 100        # give up on OSM impacts after this long; the daily run retries
+osm_time_budget_min: 20         # give up on Overpass after this long; the daily run retries
 district_admin_levels: [5, 6]   # OSM admin levels tried, in order, for district breakdowns
-overpass_urls:
+impacts_source: overture         # overture (bulk open data on AWS) or overpass (small areas)
+overpass_urls:                  # used for district boundaries, and for impacts if overpass
   - https://overpass-api.de/api/interpreter
   - https://overpass.kumi.systems/api/interpreter
   - https://overpass.private.coffee/api/interpreter

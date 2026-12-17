@@ -44,6 +44,8 @@ All settings are in [`config/flood_mapping.yaml`](config/flood_mapping.yaml).
 
 ## Cloud setup (one time)
 
+**Step-by-step guide with links: [docs/SETUP.md](docs/SETUP.md).**
+
 Everything is configured in web consoles; nothing is installed locally.
 
 1. **Google Cloud project** with the Earth Engine API enabled and the project

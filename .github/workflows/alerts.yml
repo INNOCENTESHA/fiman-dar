@@ -44,9 +44,14 @@ jobs:
           credentials_json: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
       - name: Rainfall forecast
         run: python -m fiman.forecast | tee "$RUNNER_TEMP/forecast.json"
+      - name: River gauges
+        continue-on-error: true
+        run: python -m fiman.gauges --out "$RUNNER_TEMP/gauges.json" > /dev/null
       - name: Assess alert level
         id: assess
-        run: python -m fiman.alerts assess --forecast "$RUNNER_TEMP/forecast.json" --out "$RUNNER_TEMP/alert"
+        run: |
+          python -m fiman.alerts assess --forecast "$RUNNER_TEMP/forecast.json" \
+            --gauges "$RUNNER_TEMP/gauges.json" --out "$RUNNER_TEMP/alert"
       - name: Job summary
         run: |
           {

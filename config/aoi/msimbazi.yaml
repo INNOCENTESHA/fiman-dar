@@ -25,3 +25,8 @@ rain_points:
   - {name: Pugu/Kisarawe,        lon: 39.10, lat: -6.93}
   - {name: Kinyerezi,            lon: 39.18, lat: -6.86}
   - {name: Jangwani,             lon: 39.2655, lat: -6.8125}
+# Virtual river gauges (GloFAS model discharge via Open-Meteo, no key). Replace or add real
+# gauges (Wami/Ruvu Basin Water Board, FIMAN sensors) as they come online.
+gauges:
+  - {id: msimbazi-jangwani, name: Msimbazi at Jangwani, lon: 39.2655, lat: -6.8125, kind: virtual}
+  - {id: msimbazi-kinyerezi, name: Msimbazi at Kinyerezi, lon: 39.18, lat: -6.86, kind: virtual}

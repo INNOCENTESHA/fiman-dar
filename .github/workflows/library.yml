@@ -2,8 +2,6 @@
 # it automatically when the code or config changes). Results are in the run artifact.
 name: Inundation library
 on:
-  push:
-    branches: [fiman-library]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +17,6 @@ jobs:
           cache: pip
       - run: pip install -e ".[open-data]"
       - run: python -m fiman.library --out-dir "$RUNNER_TEMP/library"
-      - run: ls -la "$RUNNER_TEMP/library"; head -c 1500 "$RUNNER_TEMP/library/facilities.geojson"
       - uses: actions/upload-artifact@v4
         with:
           name: library

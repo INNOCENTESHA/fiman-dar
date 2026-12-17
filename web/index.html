@@ -21,6 +21,11 @@
     .watch { background: #fff4ce; color: #7a5a00; }
     .warning { background: #ffe0cc; color: #9a3b00; }
     .evacuate { background: #ffd6d6; color: #a10000; }
+    .normal { background: #e6f4ea; color: #1e7b34; }
+    .monitor { background: #e8eefc; color: #2847a0; }
+    .minor { background: #fff4ce; color: #7a5a00; }
+    .moderate { background: #ffe0cc; color: #9a3b00; }
+    .major { background: #ffd6d6; color: #a10000; }
     .muted { color: #66727f; font-size: 12px; }
     .lang { position: absolute; z-index: 1000; top: 12px; right: 12px; background: #fff; border: 0; border-radius: 6px;
             padding: 6px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; font-size: 13px; }
@@ -36,6 +41,18 @@
     <ul id="rainPoints"></ul>
     <h2 data-t="floodHead"></h2>
     <p id="flood"></p>
+    <div id="gaugeBox" hidden>
+      <h2 data-t="gaugeHead"></h2>
+      <ul id="gaugeList"></ul>
+      <p class="muted" data-t="gaugeNote"></p>
+    </div>
+    <div id="whatif" hidden>
+      <h2 data-t="whatifHead"></h2>
+      <label for="stage" class="muted" data-t="whatifHelp"></label>
+      <input type="range" id="stage" min="0" max="0" step="1" value="0" style="width:100%">
+      <p id="stageLine"></p>
+      <ul id="stageImpacts"></ul>
+    </div>
     <p class="muted" data-t="official"></p>
     <p class="muted" data-t="source"></p>
   </div>
@@ -47,6 +64,18 @@
         title: "Ramani ya Mafuriko: Bonde la Msimbazi",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
+        gaugeHead: "Vipimo vya mto (makadirio)",
+        gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS, si kipimo halisi cha mto.",
+        gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
+        trends: { rising: "inapanda", falling: "inashuka", constant: "haibadiliki" },
+        gaugeLine: (q, tr, peak, day) => `m³/s ${q} (${tr}); kilele cha utabiri m³/s ${peak} tarehe ${day}`,
+        whatifHead: "Je, maji yakipanda?",
+        whatifHelp: "Sogeza kuona eneo litakalofurika maji yakipanda juu ya mto:",
+        stageLine: (m, km2) => `Maji <b>m ${m}</b> juu ya mto: <b>km² ${km2}</b> zinafurika`,
+        impacts: (st) => [`Majengo: <b>${st.buildings.toLocaleString()}</b>`,
+          `Barabara: <b>km ${st.roads_km}</b> (kuu: km ${st.major_roads_km})`,
+          `Shule, vituo vya afya na huduma nyingine: <b>${st.facilities}</b>`],
+        floodsAt: "hufurika maji yakifika m",
         official: "Tahadhari rasmi hutolewa na Mamlaka ya Hali ya Hewa Tanzania (TMA).",
         source: "Vyanzo: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). Mradi huria FIMAN.",
         rainLine: (mm, lvl) => `Mvua kubwa zaidi ndani ya saa 24: <b>${mm} mm</b> ${lvl}`,
@@ -63,6 +92,18 @@
         title: "Flood map: Msimbazi Basin",
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
+        gaugeHead: "River gauges (model estimates)",
+        gaugeNote: "Modelled river flow from GloFAS, not a physical gauge reading.",
+        gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
+        trends: { rising: "rising", falling: "falling", constant: "steady" },
+        gaugeLine: (q, tr, peak, day) => `${q} m³/s (${tr}); forecast peak ${peak} m³/s on ${day}`,
+        whatifHead: "What if the river rises?",
+        whatifHelp: "Drag to see what floods when water rises above the river:",
+        stageLine: (m, km2) => `Water <b>${m} m</b> above the river: <b>${km2} km²</b> flooded`,
+        impacts: (st) => [`Buildings: <b>${st.buildings.toLocaleString()}</b>`,
+          `Roads: <b>${st.roads_km} km</b> (main roads: ${st.major_roads_km} km)`,
+          `Schools, clinics and other facilities: <b>${st.facilities}</b>`],
+        floodsAt: "floods when water reaches",
         official: "Official warnings are issued by the Tanzania Meteorological Authority (TMA).",
         source: "Sources: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). FIMAN open source project.",
         rainLine: (mm, lvl) => `Heaviest 24-hour rain: <b>${mm} mm</b> ${lvl}`,
@@ -110,6 +151,8 @@
         $("flood").innerHTML = t.floodLine(flood, esc(when)) + " " + badge(flood.alert_level);
       } else if (flood) $("flood").textContent = t.noScene;
       else $("flood").textContent = floodError ? t.unavailable : t.noFlood;
+      renderStage();
+      renderGauges();
     }
 
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
@@ -158,6 +201,71 @@
       const geo = await getJson(vec);
       L.geoJSON(geo, { style: { color: "#1e6fd9", weight: 1, fillOpacity: 0.5 } }).addTo(map);
     }).catch((err) => { console.error(err); render(); });
+
+    // River gauges (GloFAS virtual gauges, NC FIMAN-style levels).
+    let gauges = null;
+    const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
+    const fmt = (x) => x == null ? "–" : Number(x).toFixed(1);
+    function renderGauges() {
+      if (!gauges) return;
+      const t = T[lang];
+      $("gaugeList").innerHTML = gauges.gauges.map((g) => {
+        const lvl = g.level || "normal";
+        return `<li><b>${esc(g.name)}</b> <span class="badge ${lvl}">${t.gaugeLevels[lvl]}</span><br>` +
+          `<span class="muted">${t.gaugeLine(fmt(g.discharge), t.trends[g.trend] || "–", fmt(g.forecast_peak), esc(g.forecast_peak_day || "–"))}</span></li>`;
+      }).join("");
+    }
+    getJson("data/gauges.json").then((data) => {
+      gauges = data;
+      $("gaugeBox").hidden = false;
+      renderGauges();
+      if (map) gauges.gauges.forEach((g) => {
+        L.circleMarker([g.lat, g.lon], { radius: 8, color: "#fff", weight: 2, fillOpacity: 1,
+          fillColor: gaugeColour[g.level || "normal"] })
+          .bindTooltip(() => `${esc(g.name)}: ${T[lang].gaugeLevels[g.level || "normal"]}`).addTo(map);
+      });
+    }).catch((err) => console.error("gauges unavailable", err));
+
+    // "What if" inundation library (like the NC FIMAN stage map libraries).
+    let library = null, stageLayer = null, facilityLayer = null;
+    const stageCache = {};
+    function renderStage() {
+      if (!library) return;
+      const t = T[lang];
+      const st = library.stages[Number($("stage").value)];
+      $("stageLine").innerHTML = t.stageLine(st.stage_m, st.area_km2);
+      $("stageImpacts").innerHTML = library.impacts_source
+        ? t.impacts(st).map((x) => `<li>${x}</li>`).join("") : "";
+    }
+    async function showStage() {
+      renderStage();
+      if (!map) return;
+      const st = library.stages[Number($("stage").value)];
+      const file = `data/library/stage_${st.stage_m.toFixed(1)}.geojson`;
+      stageCache[file] = stageCache[file] || await getJson(file);
+      if (stageLayer) map.removeLayer(stageLayer);
+      stageLayer = L.geoJSON(stageCache[file], { style: { color: "#0b4fa8", weight: 0.5, fillColor: "#2f80ed", fillOpacity: 0.35 } }).addTo(map);
+      if (facilityLayer) facilityLayer.eachLayer((m) => {
+        const flooded = m.feature.properties.floods_at_m <= st.stage_m;
+        m.setStyle({ fillColor: flooded ? "#eb5757" : "#9aa5b1", radius: flooded ? 6 : 3 });
+      });
+    }
+    getJson("data/library/library.json").then(async (data) => {
+      library = data;
+      $("whatif").hidden = false;
+      $("stage").max = library.stages.length - 1;
+      $("stage").value = Math.min(2, library.stages.length - 1);
+      $("stage").oninput = () => showStage().catch(console.error);
+      if (map) {
+        L.geoJSON(await getJson("data/library/catchment.geojson"),
+          { style: { color: "#0b4fa8", weight: 1.5, dashArray: "4 4", fill: false } }).addTo(map);
+        facilityLayer = L.geoJSON(await getJson("data/library/facilities.geojson"), {
+          pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 3, color: "#fff", weight: 1, fillOpacity: 0.9 })
+            .bindTooltip(() => `${esc(f.properties.name || f.properties.amenity)}: ${T[lang].floodsAt} ${f.properties.floods_at_m} m`),
+        }).addTo(map);
+      }
+      await showStage();
+    }).catch((err) => console.error("library unavailable", err));
   </script>
 </body>
 </html>

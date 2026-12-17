@@ -7,7 +7,7 @@ data is kept on a personal computer.
  Sentinel-1 (Copernicus) ──► Google Earth Engine ◄── GitHub Actions (daily + on demand)
                                     │ exports
                                     ▼
-                         Google Cloud Storage  ──►  Public map (MapLibre, GitHub Pages)
+                         Google Cloud Storage  ──►  Public map (Leaflet, GitHub Pages)
                          (COG rasters, GeoJSON,         │
                           latest.json summary)          │
                                     │                   │

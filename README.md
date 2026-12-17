@@ -94,12 +94,16 @@ known event, enter `2024-04-18` and `2024-05-01` (the April 2024 floods).
 
 ## Developing in the cloud
 
-Open the repo in **GitHub Codespaces** (Code → Codespaces) to edit and run tests in the
-browser. Tests need no credentials:
+Open the repo in **GitHub Codespaces** (Code → Codespaces → Create codespace). It is VS Code,
+in the browser or in the VS Code desktop app, running on a GitHub cloud machine, so no data
+lands on your computer. `.devcontainer/` installs the Python packages and compiles
+LISFLOOD-FP automatically (about 5 minutes the first time). Then, in the VS Code terminal:
 
 ```bash
-pip install -e ".[dev]"
-pytest
+pytest                                   # tests, no credentials needed
+python -m fiman.forecast                 # rainfall forecast for the region
+python -m fiman.gauges                   # river gauges
+python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir /tmp/model --scenarios 80
 ```
 
 ## Data sources

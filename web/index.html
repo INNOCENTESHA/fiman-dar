@@ -6,27 +6,104 @@
   <title>FIMAN Dar es Salaam: Ramani ya Mafuriko</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <style>
-    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
     #map { position: absolute; inset: 0; }
-    #panel { position: absolute; top: 12px; left: 12px; max-width: 320px; background: #fff;
-             padding: 12px 14px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
-    #panel h1 { font-size: 16px; margin: 0 0 6px; }
-    #panel p { font-size: 13px; margin: 4px 0; }
-    .level { font-weight: 600; text-transform: uppercase; }
-    .watch { color: #b58900; } .warning { color: #cb4b16; } .evacuate { color: #dc322f; }
+    #panel { position: absolute; top: 12px; left: 12px; width: 320px; max-width: calc(100% - 48px);
+             max-height: calc(100% - 48px); overflow: auto; background: #fff; padding: 14px 16px;
+             border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+    h1 { font-size: 16px; margin: 0 0 10px; }
+    h2 { font-size: 13px; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .03em; color: #4a5866; }
+    p, li { font-size: 13px; margin: 4px 0; line-height: 1.4; }
+    ul { padding-left: 18px; margin: 4px 0; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 12px; }
+    .none { background: #e6f4ea; color: #1e7b34; }
+    .watch { background: #fff4ce; color: #7a5a00; }
+    .warning { background: #ffe0cc; color: #9a3b00; }
+    .evacuate { background: #ffd6d6; color: #a10000; }
+    .muted { color: #66727f; font-size: 12px; }
+    .lang { position: absolute; top: 12px; right: 52px; background: #fff; border: 0; border-radius: 6px;
+            padding: 6px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; font-size: 13px; }
   </style>
 </head>
 <body>
   <div id="map"></div>
+  <button class="lang" id="lang">English</button>
   <div id="panel">
-    <h1>Ramani ya Mafuriko, Bonde la Msimbazi</h1>
-    <p id="status">Inapakia taarifa...</p>
-    <p style="color:#666">Chanzo: Sentinel-1 (Copernicus). Taarifa rasmi za tahadhari hutolewa na TMA.</p>
+    <h1 data-t="title"></h1>
+    <h2 data-t="rainHead"></h2>
+    <p id="rain"></p>
+    <ul id="rainPoints"></ul>
+    <h2 data-t="floodHead"></h2>
+    <p id="flood"></p>
+    <p class="muted" data-t="official"></p>
+    <p class="muted" data-t="source"></p>
   </div>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="config.js"></script>
   <script>
+    const T = {
+      sw: {
+        title: "Ramani ya Mafuriko: Bonde la Msimbazi",
+        rainHead: "Utabiri wa mvua (siku 3 zijazo)",
+        floodHead: "Ramani ya satelaiti",
+        official: "Tahadhari rasmi hutolewa na Mamlaka ya Hali ya Hewa Tanzania (TMA).",
+        source: "Vyanzo: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). Mradi huria FIMAN.",
+        rainLine: (mm, lvl) => `Mvua kubwa zaidi ndani ya saa 24: <b>${mm} mm</b> ${lvl}`,
+        updated: "Imesasishwa",
+        noFlood: "Ramani ya mafuriko bado haijaunganishwa.",
+        floodLine: (s) => `Picha za ${s.event_window[0]} hadi ${s.event_window[1]}: <b>${s.flooded_area_km2} km²</b> zimefurika, watu <b>${s.exposed_population.toLocaleString()}</b> hatarini.`,
+        unavailable: "Taarifa hazipatikani kwa sasa.",
+        levels: { none: "Hakuna tahadhari", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
+        other: "English",
+      },
+      en: {
+        title: "Flood map: Msimbazi Basin",
+        rainHead: "Rainfall forecast (next 3 days)",
+        floodHead: "Satellite flood map",
+        official: "Official warnings are issued by the Tanzania Meteorological Authority (TMA).",
+        source: "Sources: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). FIMAN open source project.",
+        rainLine: (mm, lvl) => `Heaviest 24-hour rain: <b>${mm} mm</b> ${lvl}`,
+        updated: "Updated",
+        noFlood: "The satellite flood map is not connected yet.",
+        floodLine: (s) => `Images ${s.event_window[0]} to ${s.event_window[1]}: <b>${s.flooded_area_km2} km²</b> flooded, <b>${s.exposed_population.toLocaleString()}</b> people exposed.`,
+        unavailable: "Data is not available right now.",
+        levels: { none: "No alert", watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
+        other: "Kiswahili",
+      },
+    };
+    let lang = "sw";
+    let forecast = null, flood = null, floodError = false, forecastError = false;
     const cfg = window.FIMAN_CONFIG;
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function badge(level) {
+      const key = level || "none";
+      return `<span class="badge ${key}">${T[lang].levels[key]}</span>`;
+    }
+
+    function render() {
+      const t = T[lang];
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
+      $("lang").textContent = t.other;
+      if (forecast) {
+        const when = new Date(forecast.generated_at).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
+          { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium", timeStyle: "short" });
+        $("rain").innerHTML = t.rainLine(forecast.consensus_rain_24h_mm, badge(forecast.alert_level)) +
+          `<br><span class="muted">${t.updated}: ${esc(when)}</span>`;
+        $("rainPoints").innerHTML = forecast.points.map((p) =>
+          `<li>${esc(p.name)}: <b>${p.median_24h_mm} mm</b></li>`).join("");
+      } else {
+        $("rain").textContent = forecastError ? t.unavailable : "…";
+      }
+      if (flood) $("flood").innerHTML = t.floodLine(flood) + " " + badge(flood.alert_level);
+      else $("flood").textContent = floodError ? t.unavailable : t.noFlood;
+    }
+
+    $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
+    render();
+
     const map = new maplibregl.Map({
       container: "map",
       style: "https://tiles.openfreemap.org/styles/liberty",
@@ -34,27 +111,46 @@
     });
     map.addControl(new maplibregl.NavigationControl());
 
-    const levelSw = { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" };
-    const status = document.getElementById("status");
+    const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => {
+      if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      return r.json();
+    });
+    const mapReady = new Promise((resolve) => map.on("load", resolve));
 
-    async function load() {
-      const latestUrl = `${cfg.dataBaseUrl}/flood/${cfg.aoi}/latest.json`;
-      const summary = await fetch(latestUrl, { cache: "no-store" }).then(r => r.json());
-      const lvl = summary.alert_level;
-      status.innerHTML =
-        `Picha za ${summary.event_window[0]} hadi ${summary.event_window[1]}<br>` +
-        `Eneo lililofurika: <b>${summary.flooded_area_km2} km²</b><br>` +
-        `Watu walio hatarini: <b>${summary.exposed_population.toLocaleString()}</b><br>` +
-        (lvl ? `Kiwango: <span class="level ${lvl}">${levelSw[lvl]}</span>` : "Hakuna tahadhari");
-      const vec = summary.outputs.vector_geojson.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl);
-      map.addSource("flood", { type: "geojson", data: vec });
-      map.addLayer({ id: "flood", type: "fill", source: "flood",
-                     paint: { "fill-color": "#1e6fd9", "fill-opacity": 0.55 } });
+    // The panel does not wait for the basemap, so it still works if map tiles are slow.
+    getJson("data/forecast.json").then(async (data) => {
+      forecast = data;
+      render();
+      await mapReady;
+      map.addSource("rain", { type: "geojson", data: {
+        type: "FeatureCollection",
+        features: forecast.points.map((p) => ({
+          type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+          properties: { label: `${p.name}\n${p.median_24h_mm} mm`, mm: p.median_24h_mm },
+        })),
+      }});
+      map.addLayer({ id: "rain", type: "circle", source: "rain", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["get", "mm"], 0, 6, 120, 26],
+        "circle-color": ["step", ["get", "mm"], "#7fb3e6", 50, "#f2c94c", 80, "#f2994a", 120, "#eb5757"],
+        "circle-opacity": 0.8, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5,
+      }});
+      map.addLayer({ id: "rain-label", type: "symbol", source: "rain", layout: {
+        "text-field": ["get", "label"], "text-size": 12, "text-offset": [0, 2.2],
+        "text-font": ["Noto Sans Regular"],
+      }, paint: { "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+    }).catch((err) => { forecastError = true; render(); console.error(err); });
+
+    if (cfg.dataBaseUrl) {
+      getJson(`${cfg.dataBaseUrl}/flood/${cfg.aoi}/latest.json`).then(async (data) => {
+        flood = data;
+        render();
+        await mapReady;
+        const vec = flood.outputs.vector_geojson.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl);
+        map.addSource("flood", { type: "geojson", data: vec });
+        map.addLayer({ id: "flood", type: "fill", source: "flood",
+                       paint: { "fill-color": "#1e6fd9", "fill-opacity": 0.55 } });
+      }).catch((err) => { floodError = true; render(); console.error(err); });
     }
-    map.on("load", () => load().catch(err => {
-      status.textContent = "Taarifa hazipatikani kwa sasa.";
-      console.error(err);
-    }));
   </script>
 </body>
 </html>

@@ -27,7 +27,10 @@ def test_median_of_models_sets_the_level():
     assert result["consensus_rain_24h_mm"] == 72.0
     assert result["max_rain_24h_mm"] == 96.0
     assert result["alert_level"] == "watch"
-    assert result["models"]["gfs_seamless"]["point"].startswith("Upper")
+    assert result["models"]["gfs_seamless"]["point"] == "Pugu/Kisarawe"
+    upper = result["points"][0]
+    assert upper["median_24h_mm"] == 72.0 and upper["rain_24h_mm"]["icon_seamless"] == 24.0
+    assert result["points"][2]["median_24h_mm"] == 0.0
 
 
 def test_one_outlier_model_does_not_trigger():

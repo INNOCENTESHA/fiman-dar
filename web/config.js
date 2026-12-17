@@ -1,8 +1,9 @@
-// Public URL of the cloud bucket that the flood mapping workflow writes to.
-// For Google Cloud Storage with public read: https://storage.googleapis.com/<bucket>
+// Public URL of the cloud bucket that the Sentinel-1 workflow writes to, for example
+// "https://storage.googleapis.com/my-fiman-bucket". Leave empty until the bucket exists:
+// the map then shows only the rainfall forecast.
 window.FIMAN_CONFIG = {
-  dataBaseUrl: "https://storage.googleapis.com/YOUR-FIMAN-BUCKET",
+  dataBaseUrl: "",
   aoi: "msimbazi",
-  center: [39.235, -6.84],
-  zoom: 12,
+  center: [39.2, -6.85],
+  zoom: 11,
 };

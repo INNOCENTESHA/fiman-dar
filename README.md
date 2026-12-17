@@ -20,7 +20,8 @@ lives on anyone's personal computer.
 | Swahili SMS alerts | Africa's Talking API | ✅ (needs account) |
 | CAP 1.2 alert messages (Swahili + English) | GitHub Actions | ✅ |
 | Sensor data endpoint | Supabase Edge Function | ✅ (needs project) |
-| Public flood map | MapLibre on GitHub Pages | ✅ first version |
+| Public map (Swahili/English) with live rainfall forecast, refreshed every 3 hours | MapLibre on GitHub Pages | ✅ |
+| Resident sign-up and flood reports by USSD | Supabase Edge Function + Africa's Talking | ✅ (needs accounts) |
 | Hydraulic scenario library (LISFLOOD-FP) | cloud runners | planned |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
 
@@ -65,7 +66,13 @@ Everything is configured in web consoles; nothing is installed locally.
    (comma-separated numbers) and optionally `AT_SENDER_ID`. Messages are marked
    `ZOEZI/EXERCISE` until the variable `CAP_STATUS` is set to `Actual`, which should only
    happen once TMA has agreed the thresholds.
-8. **Sensors:** run `supabase/migrations/0002_sensor_tokens.sql`, deploy the
+8. **USSD sign-up:** run `0003_subscribers.sql`, deploy the `ussd` Edge Function with secret
+   `USSD_CALLBACK_KEY`, and in Africa's Talking create a USSD code whose callback is
+   `https://<project>.supabase.co/functions/v1/ussd?key=<USSD_CALLBACK_KEY>`. Residents dial the
+   code to sign up for their area, report flooding, or unsubscribe. Signed-up residents get
+   only `Actual` alerts, never exercises. Add the variable `SUPABASE_URL` and the secret
+   `SUPABASE_SERVICE_KEY` to GitHub so the dispatcher can reach them.
+9. **Sensors:** run `supabase/migrations/0002_sensor_tokens.sql`, deploy the
    `ingest-reading` Edge Function, and store each sensor's token as a SHA-256 hash.
 
 The forecast check works without any of this setup: it runs every 3 hours and shows the

@@ -22,6 +22,6 @@ hotspots:
 # Points where rainfall forecasts are sampled: upper, middle and lower catchment.
 # Rain in the Pugu / Kisarawe hills reaches Jangwani within hours.
 rain_points:
-  - {name: Upper (Pugu/Kisarawe), lon: 39.10, lat: -6.93}
-  - {name: Middle (Kinyerezi),    lon: 39.18, lat: -6.86}
-  - {name: Lower (Jangwani),      lon: 39.2655, lat: -6.8125}
+  - {name: Pugu/Kisarawe,        lon: 39.10, lat: -6.93}
+  - {name: Kinyerezi,            lon: 39.18, lat: -6.86}
+  - {name: Jangwani,             lon: 39.2655, lat: -6.8125}

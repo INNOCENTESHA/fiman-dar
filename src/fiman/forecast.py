@@ -61,6 +61,14 @@ def max_rolling_sum(values: list[float | None], window: int = 24) -> tuple[float
 
 def assess(responses: list[dict], points: list[dict], thresholds: dict) -> dict:
     per_model = {}
+    per_point = []
+    for point, res in zip(points, responses, strict=True):
+        hourly = res.get("hourly", {})
+        models = {m: max_rolling_sum(hourly[f"precipitation_{m}"])[0]
+                  for m in MODELS if f"precipitation_{m}" in hourly}
+        per_point.append({"name": point["name"], "lon": point["lon"], "lat": point["lat"],
+                          "rain_24h_mm": models,
+                          "median_24h_mm": round(statistics.median(models.values()), 1) if models else None})
     for model in MODELS:
         key = f"precipitation_{model}"
         worst = {"rain_24h_mm": 0.0, "point": None, "starts": None}
@@ -76,6 +84,7 @@ def assess(responses: list[dict], points: list[dict], thresholds: dict) -> dict:
     consensus = round(statistics.median(totals), 1) if totals else None
     return {
         "models": per_model,
+        "points": per_point,
         "consensus_rain_24h_mm": consensus,
         "max_rain_24h_mm": max(totals) if totals else None,
         "alert_level": level_for(thresholds, consensus),
@@ -90,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--bucket", default=os.environ.get("FIMAN_GCS_BUCKET"),
                    help="also upload to gs://BUCKET/forecast/AOI/latest.json")
+    p.add_argument("--out", help="also write the result to this file (e.g. web/data/forecast.json)")
     args = p.parse_args(argv)
 
     aoi = config.load_aoi(args.aoi)
@@ -105,6 +115,11 @@ def main(argv: list[str] | None = None) -> int:
         from fiman.flood_mapping.export import upload_json
 
         result["output"] = upload_json(args.bucket, f"forecast/{aoi['name']}/latest.json", result)
+    if args.out:
+        from pathlib import Path
+
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
     json.dump(result, sys.stdout, indent=2)
     print()
     return 0

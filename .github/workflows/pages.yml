@@ -47,6 +47,16 @@ jobs:
             library-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
             library-partial-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
             library-
+      # LISFLOOD-FP storm scenarios, run by the "Flood model" workflow: newest results for the
+      # current model code, otherwise the newest of any version.
+      - name: Restore flood model results
+        uses: actions/cache/restore@v4
+        with:
+          path: web/data/model
+          key: model-${{ hashFiles('src/fiman/models/**', 'config/models.yaml') }}
+          restore-keys: |
+            model-${{ hashFiles('src/fiman/models/**', 'config/models.yaml') }}-
+            model-
       # Satellite flood map (open data, no account). Only reprocessed when a new
       # Sentinel-1 scene arrives; otherwise the cached result is reused.
       - name: Newest Sentinel-1 scene

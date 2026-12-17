@@ -38,3 +38,19 @@ def test_rain_file_short_run_stays_increasing():
     lines = lf.rain_file([1.0] * 24, 2).splitlines()[2:]
     times = [float(x.split()[1]) for x in lines]
     assert times == sorted(times) and len(set(times)) == len(times) and times[-1] == 2
+
+
+def test_wflow_helpers():
+    from fiman.models import wflow as wf
+
+    assert wf.river_width(np.array([0.0, 100.0, 1e6])).tolist()[0] == 2.0
+    pts = wf.weather_grid([37.2, -7.9, 39.6, -6.2], 0.5)
+    assert len(pts) == 3 * 5 and all(-7.9 < la < -6.2 and 37.2 < lo < 39.6 for la, lo in pts)
+    lat, lon = np.meshgrid([-6.3, -7.8], [37.3, 39.5], indexing="ij")
+    idx = wf.nearest_index(pts, lat, lon)
+    assert idx.shape == (2, 2) and pts[idx[0, 0]][0] > pts[idx[1, 0]][0]
+    toml = wf.toml_text({}, "2022-01-01", "2026-12-27",
+                        [{"id": "ruvu", "lat": -6.7, "lon": 38.7}])
+    assert 'header = "ruvu"' in toml and "starttime = 2022-01-01T00:00:00" in toml
+    import tomllib
+    assert tomllib.loads(toml)["model"]["type"] == "sbm"

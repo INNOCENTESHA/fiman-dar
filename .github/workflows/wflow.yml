@@ -1,0 +1,53 @@
+# Wflow river-flow model (Deltares, open source) for the Ruvu and Dar es Salaam rivers:
+# rebuilds the model from open data, runs years of ERA5 weather plus the 10-day forecast,
+# and publishes simulated river flow at each gauge for the public map (via the Actions cache).
+name: Wflow river model
+on:
+  push:
+    branches: [main, flood-models]  # TEMP: branch trigger for testing
+    paths: ["src/fiman/models/wflow.py", "config/models.yaml", ".github/workflows/wflow.yml"]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: wflow
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[open-data]"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.11"
+      - uses: julia-actions/cache@v2
+      - name: Install Wflow.jl
+        run: julia -e 'using Pkg; Pkg.add("Wflow"); using Wflow; println(pkgversion(Wflow))'
+      - name: Build model from open data
+        run: python -m fiman.models.wflow build --dir "$RUNNER_TEMP/wflow"
+      - name: Weather (ERA5 history + forecast)
+        run: python -m fiman.models.wflow forcing --dir "$RUNNER_TEMP/wflow"
+      - name: Run Wflow
+        run: julia -t 4 -e 'using Wflow; Wflow.run(ARGS[1])' "$RUNNER_TEMP/wflow/wflow_sbm.toml" 2>&1 | tail -40
+      - name: Report
+        run: python -m fiman.models.wflow report --dir "$RUNNER_TEMP/wflow" --out web/data/wflow/wflow.json
+      - name: Save for the public map
+        uses: actions/cache/save@v4
+        with:
+          path: web/data/wflow
+          key: wflow-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wflow-model
+          path: ${{ runner.temp }}/wflow
+          retention-days: 7

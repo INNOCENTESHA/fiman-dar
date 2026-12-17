@@ -91,7 +91,7 @@ def nearest_index(points: list[tuple[float, float]], lat: np.ndarray, lon: np.nd
     return np.argmin(d, axis=-1)
 
 
-# Uniform soil values (first version; to be replaced by SoilGrids-based maps).
+# Uniform soil and vegetation values (first version; to be replaced by SoilGrids-based maps).
 # Units follow Wflow v1: mm, mm/day, 1/mm.
 SOIL_UNIFORM = {
     "soil__thickness": 2000.0,
@@ -100,6 +100,8 @@ SOIL_UNIFORM = {
     "soil_water__residual_volume_fraction": 0.08,
     "soil_water__saturated_volume_fraction": 0.45,
     "subsurface_water__horizontal_to_vertical_saturated_hydraulic_conductivity_ratio": 100.0,
+    "vegetation_root__depth": 600.0,
+    "vegetation_canopy__gap_fraction": 0.6,
 }
 N_LAYERS = 4  # soil_layer__thickness [100, 300, 800] plus the rest of the column
 

@@ -238,7 +238,8 @@ def main(argv: list[str] | None = None) -> int:
             proc = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True,
                                   timeout=args.max_minutes * 60)
         except subprocess.TimeoutExpired as exc:
-            tail = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            tail = exc.stdout or ""
+            tail = tail.decode(errors="replace") if isinstance(tail, bytes) else tail
             print(f"{name} stopped after {args.max_minutes} min; LISFLOOD-FP log tail:\n{tail[-3000:]}",
                   file=sys.stderr, flush=True)
             continue

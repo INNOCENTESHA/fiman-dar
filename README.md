@@ -15,8 +15,11 @@ lives on anyone's personal computer.
 | Sentinel-1 flood extent mapping (Msimbazi) | Google Earth Engine, triggered by GitHub Actions | ✅ first version |
 | Flood maps (Cloud-Optimised GeoTIFF + GeoJSON) | Google Cloud Storage | ✅ |
 | Sensor, report and alert database | Supabase (PostgreSQL + PostGIS) | schema ready |
-| Swahili SMS alerts | Africa's Talking API | sender ready |
-| CAP 1.2 alert messages (Swahili + English) | GitHub Actions / cloud function | builder ready |
+| Rainfall forecast check (GFS, ECMWF, ICON via Open-Meteo), every 3 hours | GitHub Actions | ✅ |
+| Alert dispatcher with human approval before sending | GitHub Actions environment `alerts` | ✅ |
+| Swahili SMS alerts | Africa's Talking API | ✅ (needs account) |
+| CAP 1.2 alert messages (Swahili + English) | GitHub Actions | ✅ |
+| Sensor data endpoint | Supabase Edge Function | ✅ (needs project) |
 | Public flood map | MapLibre on GitHub Pages | ✅ first version |
 | Hydraulic scenario library (LISFLOOD-FP) | cloud runners | planned |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
@@ -55,6 +58,18 @@ Everything is configured in web consoles; nothing is installed locally.
    [`web/config.js`](web/config.js).
 6. Optional: create a **Supabase** project and run
    [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) in its SQL editor.
+
+7. **Alerts:** create the environment `alerts` (Settings → Environments) and add yourself and
+   the duty officer as **required reviewers**. No message is sent until one of them approves.
+   Add secrets `AT_USERNAME` (use `sandbox` to test), `AT_API_KEY`, `AT_RECIPIENTS`
+   (comma-separated numbers) and optionally `AT_SENDER_ID`. Messages are marked
+   `ZOEZI/EXERCISE` until the variable `CAP_STATUS` is set to `Actual`, which should only
+   happen once TMA has agreed the thresholds.
+8. **Sensors:** run `supabase/migrations/0002_sensor_tokens.sql`, deploy the
+   `ingest-reading` Edge Function, and store each sensor's token as a SHA-256 hash.
+
+The forecast check works without any of this setup: it runs every 3 hours and shows the
+expected rainfall in the run summary.
 
 Then open **Actions → Flood mapping (Sentinel-1) → Run workflow**. To check the method on a
 known event, enter `2024-04-18` and `2024-05-01` (the April 2024 floods).

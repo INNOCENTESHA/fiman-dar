@@ -78,3 +78,17 @@ def test_clean_ldd_makes_outflow_pits_and_finds_loops():
     loop = np.array([[6, 4]], dtype="uint8")
     with pytest.raises(ValueError):
         wf.clean_ldd(loop, np.ones_like(loop, dtype=bool))
+
+
+def test_snap_gauges_picks_biggest_nearby_river():
+    from fiman.models import wflow as wf
+
+    ys = np.array([-6.0, -6.01, -6.02, -6.03])
+    xs = np.array([39.0, 39.01, 39.02, 39.03])
+    river = np.zeros((4, 4), dtype="uint8")
+    river[2, 3] = river[1, 1] = 1
+    upa = np.zeros((4, 4))
+    upa[2, 3], upa[1, 1] = 500.0, 20.0
+    g = wf.snap_gauges(ys, xs, river, upa, [{"id": "a", "lat": -6.0, "lon": 39.0}])
+    assert g[0]["model_lat"] == -6.02 and g[0]["model_lon"] == 39.03
+    assert wf.snap_gauges(ys, xs, river * 0, upa, [{"id": "b", "lat": -6.0, "lon": 39.0}]) == []

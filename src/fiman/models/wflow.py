@@ -106,11 +106,36 @@ SOIL_UNIFORM = {
 N_LAYERS = 4  # soil_layer__thickness [100, 300, 800] plus the rest of the column
 
 
+def snap_gauges(ys: np.ndarray, xs: np.ndarray, river: np.ndarray, uparea: np.ndarray,
+                gauges: list[dict], radii: tuple[int, ...] = (2, 4)) -> list[dict]:
+    """Move each gauge to the model river cell with the largest upstream area near it."""
+    out = []
+    for g in gauges:
+        r0 = int(np.abs(ys - g["lat"]).argmin())
+        c0 = int(np.abs(xs - g["lon"]).argmin())
+        pick = None
+        for rad in radii:
+            r1, r2 = max(r0 - rad, 0), min(r0 + rad + 1, len(ys))
+            c1, c2 = max(c0 - rad, 0), min(c0 + rad + 1, len(xs))
+            win = np.where(river[r1:r2, c1:c2] > 0, np.nan_to_num(uparea[r1:r2, c1:c2], nan=-1.0), -1.0)
+            if win.max() > 0:
+                rr, cc = np.unravel_index(int(win.argmax()), win.shape)
+                pick = (r1 + rr, c1 + cc)
+                break
+        if pick is None:
+            print(f"gauge {g['id']}: no model river nearby, left out", file=sys.stderr)
+            continue
+        out.append({**g, "model_lat": round(float(ys[pick[0]]), 5), "model_lon": round(float(xs[pick[1]]), 5),
+                    "model_uparea_km2": round(float(uparea[pick]), 1)})
+    return out
+
+
 def toml_text(cfg: dict, start: str, end: str, gauges: list[dict]) -> str:
     """Wflow v1 settings: daily sbm with kinematic wave, Q written at each gauge."""
     cols = "".join(
-        f'\n[[output.csv.column]]\nheader = "{g["id"]}"\ncoordinate.x = {g["lon"]}\n'
-        f'coordinate.y = {g["lat"]}\nparameter = "river_water__volume_flow_rate"\n' for g in gauges)
+        f'\n[[output.csv.column]]\nheader = "{g["id"]}"\ncoordinate.x = {g.get("model_lon", g["lon"])}\n'
+        f'coordinate.y = {g.get("model_lat", g["lat"])}\nparameter = "river_water__volume_flow_rate"\n'
+        for g in gauges)
     uniform = "".join(f"\n[input.static.{k}]\nvalue = {v}\n" for k, v in SOIL_UNIFORM.items())
     return f'''dir_input = "."
 dir_output = "output"
@@ -374,7 +399,14 @@ def main(argv: list[str] | None = None) -> int:
         years = args.years or float(cfg["wflow"]["history_years"])
         start = dt.date.today() - dt.timedelta(days=int(365.25 * years))
         first, last = forcing(cfg, d, start, int(cfg["wflow"]["forecast_days"]))
-        gauges = config.load_aoi("dar_es_salaam")["gauges"]
+        import xarray as xr
+
+        with xr.open_dataset(d / "staticmaps.nc") as sm:
+            gauges = snap_gauges(sm["y"].values, sm["x"].values, sm["wflow_river"].values,
+                                 sm["uparea"].values, config.load_aoi("dar_es_salaam")["gauges"])
+        for g in gauges:
+            print(f"gauge {g['id']} -> {g['model_lat']}, {g['model_lon']} ({g['model_uparea_km2']} km2)",
+                  file=sys.stderr)
         state_time = (dt.date.fromisoformat(first) - dt.timedelta(days=1)).isoformat()
         (d / "wflow_sbm.toml").write_text(toml_text(cfg, state_time, last, gauges), encoding="utf-8")
     else:

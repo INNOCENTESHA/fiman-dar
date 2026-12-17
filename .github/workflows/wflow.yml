@@ -37,7 +37,7 @@ jobs:
       - name: Weather (ERA5 history + forecast)
         run: python -m fiman.models.wflow forcing --dir "$RUNNER_TEMP/wflow"
       - name: Run Wflow
-        run: julia -t 4 -e 'using Wflow; Wflow.run(ARGS[1])' "$RUNNER_TEMP/wflow/wflow_sbm.toml" 2>&1 | tail -40
+        run: set -o pipefail; julia -t 4 -e 'using Wflow; Wflow.run(ARGS[1])' "$RUNNER_TEMP/wflow/wflow_sbm.toml" 2>&1 | tail -40
       - name: Report
         run: python -m fiman.models.wflow report --dir "$RUNNER_TEMP/wflow" --out web/data/wflow/wflow.json
       - name: Save for the public map

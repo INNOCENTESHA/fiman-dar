@@ -13,3 +13,10 @@ zones:
     rainfall_24h_mm:   {watch: 50,  warning: 80,  evacuate: 120}
     water_level_m:     {watch: 1.5, warning: 2.5, evacuate: 3.5}
     flooded_area_km2:  {watch: 0.5, warning: 2.0, evacuate: 5.0}
+  dar_region:
+    name: Dar es Salaam na maeneo jirani (Dar es Salaam and neighbouring Pwani)
+    # Bounding box of config/aoi/dar_es_salaam.yaml, closed ring of [lat, lon] (CAP order).
+    polygon: [[-6.35, 38.70], [-6.35, 39.60], [-7.30, 39.60], [-7.30, 38.70], [-6.35, 38.70]]
+    rainfall_24h_mm:   {watch: 50,  warning: 80,  evacuate: 120}
+    water_level_m:     {watch: 1.5, warning: 2.5, evacuate: 3.5}
+    flooded_area_km2:  {watch: 5.0, warning: 20.0, evacuate: 50.0}

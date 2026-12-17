@@ -47,9 +47,11 @@ def detect(
         flood &= np.nan_to_num(water_occurrence, nan=0) < masks["permanent_water_occurrence"]
     if dem is not None:
         flood &= slope_deg(dem, resolution_m) < masks["max_slope_deg"]
-        max_elev = cfg.get("planetary_computer", {}).get("max_elevation_m")
-        if max_elev is not None:
-            flood &= np.nan_to_num(dem, nan=1e6) < max_elev
+        pc = cfg.get("planetary_computer", {})
+        if pc.get("max_elevation_m") is not None:
+            flood &= np.nan_to_num(dem, nan=1e6) < pc["max_elevation_m"]
+        if pc.get("min_elevation_m") is not None:
+            flood &= np.nan_to_num(dem, nan=-1e6) >= pc["min_elevation_m"]
     return remove_small(flood, det["min_connected_pixels"])
 
 

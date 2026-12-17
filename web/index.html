@@ -52,6 +52,8 @@
       <input type="range" id="stage" min="0" max="0" step="1" value="0" style="width:100%">
       <p id="stageLine"></p>
       <ul id="stageImpacts"></ul>
+      <p class="muted" id="districtHead"></p>
+      <ul id="stageDistricts"></ul>
     </div>
     <p class="muted" data-t="official"></p>
     <p class="muted" data-t="source"></p>
@@ -61,7 +63,7 @@
   <script>
     const T = {
       sw: {
-        title: "Ramani ya Mafuriko: Bonde la Msimbazi",
+        title: "Ramani ya Mafuriko: Dar es Salaam na maeneo jirani",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
         gaugeHead: "Vipimo vya mto (makadirio)",
@@ -76,6 +78,7 @@
           `Barabara: <b>km ${st.roads_km}</b> (kuu: km ${st.major_roads_km})`,
           `Shule, vituo vya afya na huduma nyingine: <b>${st.facilities}</b>`],
         floodsAt: "hufurika maji yakifika m",
+        byDistrict: "Kwa wilaya (majengo, km²):",
         official: "Tahadhari rasmi hutolewa na Mamlaka ya Hali ya Hewa Tanzania (TMA).",
         source: "Vyanzo: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). Mradi huria FIMAN.",
         rainLine: (mm, lvl) => `Mvua kubwa zaidi ndani ya saa 24: <b>${mm} mm</b> ${lvl}`,
@@ -89,7 +92,7 @@
         other: "English",
       },
       en: {
-        title: "Flood map: Msimbazi Basin",
+        title: "Flood map: Dar es Salaam and neighbouring areas",
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
         gaugeHead: "River gauges (model estimates)",
@@ -104,6 +107,7 @@
           `Roads: <b>${st.roads_km} km</b> (main roads: ${st.major_roads_km} km)`,
           `Schools, clinics and other facilities: <b>${st.facilities}</b>`],
         floodsAt: "floods when water reaches",
+        byDistrict: "By district (buildings, km²):",
         official: "Official warnings are issued by the Tanzania Meteorological Authority (TMA).",
         source: "Sources: GFS, ECMWF, ICON (Open-Meteo), Sentinel-1 (Copernicus). FIMAN open source project.",
         rainLine: (mm, lvl) => `Heaviest 24-hour rain: <b>${mm} mm</b> ${lvl}`,
@@ -235,6 +239,10 @@
       $("stageLine").innerHTML = t.stageLine(st.stage_m, st.area_km2);
       $("stageImpacts").innerHTML = library.impacts_source
         ? t.impacts(st).map((x) => `<li>${x}</li>`).join("") : "";
+      const i = Number($("stage").value), ds = (library.districts || []).filter((d) => d.buildings[i] > 0);
+      $("districtHead").textContent = ds.length ? t.byDistrict : "";
+      $("stageDistricts").innerHTML = ds.slice(0, 12).map((d) =>
+        `<li>${esc(d.name)}: <b>${d.buildings[i].toLocaleString()}</b>, ${d.area_km2[i]} km²</li>`).join("");
     }
     async function showStage() {
       renderStage();

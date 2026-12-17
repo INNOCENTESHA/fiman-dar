@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("assess", help="combine flood map and forecast, prepare an alert")
     a.add_argument("--aoi", default="msimbazi")
-    a.add_argument("--zone", default="msimbazi_lower")
+    a.add_argument("--zone", default="dar_region")
     a.add_argument("--bucket", default=os.environ.get("FIMAN_GCS_BUCKET"))
     a.add_argument("--flood-summary", help="path or gs:// URL (default: bucket latest)")
     a.add_argument("--forecast", help="path or gs:// URL (default: bucket latest)")

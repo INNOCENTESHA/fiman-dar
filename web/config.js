@@ -3,7 +3,7 @@
 // the map then shows only the rainfall forecast.
 window.FIMAN_CONFIG = {
   dataBaseUrl: "",
-  aoi: "msimbazi",
-  center: [39.2, -6.85],
-  zoom: 11,
+  aoi: "dar_es_salaam",
+  center: [39.12, -6.82],
+  zoom: 10,
 };

@@ -34,7 +34,7 @@ def test_assess_cli_writes_cap_and_sms(tmp_path, monkeypatch):
                  "--forecast", str(tmp_path / "fc.json"), "--out", str(out)]) == 0
     alert = json.loads((out / "alert.json").read_text())
     assert alert["level"] == "warning" and alert["status"] == "Exercise"
-    assert alert["sms"].startswith("ONYO LA MAFURIKO Msimbazi Chini")
+    assert alert["sms"].startswith("ONYO LA MAFURIKO Dar es Salaam")
     assert "<status>Exercise</status>" in (out / "alert.xml").read_text()
     assert "level=warning" in gh_out.read_text()
 

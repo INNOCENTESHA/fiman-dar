@@ -4,8 +4,12 @@
 Open source (Apache 2.0) and fully cloud-hosted: no part of the system, and no data,
 lives on anyone's personal computer.
 
-> Status: early development. The first piece, Sentinel-1 flood extent mapping for the
-> Msimbazi basin, is in place. Alerts are produced with CAP status `Exercise` only;
+> Coverage: all of Dar es Salaam (Kinondoni, Ubungo, Ilala, Temeke, Kigamboni) and the
+> neighbouring parts of Pwani that drain into it (Bagamoyo, Kibaha, Kisarawe, Mkuranga and
+> the lower Ruvu), set in [config/aoi/dar_es_salaam.yaml](config/aoi/dar_es_salaam.yaml).
+> The Msimbazi basin (config/aoi/msimbazi.yaml) remains available for detailed studies.
+>
+> Status: early development. Alerts are produced with CAP status `Exercise` only;
 > official warnings remain the role of the Tanzania Meteorological Authority (TMA).
 
 ## What it does
@@ -39,7 +43,9 @@ Change detection on Sentinel-1 radar, which sees through cloud:
 2. Pixels whose backscatter drops by more than 3 dB and are darker than -15 dB are flagged.
 3. Permanent water (JRC), slopes over 5° (Copernicus DEM) and land more than 15 m above
    the nearest drain (MERIT Hydro HAND) are removed, as are tiny speckle clusters.
-4. The basin outline is traced in the cloud from HydroBASINS, upstream of the Msimbazi mouth.
+4. On the account-free path the whole region is mapped; land below 2 m (sea, tidal flats,
+   mangroves) and south Unguja are left out. With Earth Engine, the Msimbazi basin outline
+   can be traced from HydroBASINS for a basin-only study.
 5. Outputs: flood raster and polygons, flooded area, people exposed (WorldPop), and the
    flooded share around hotspots such as Jangwani and Kigogo.
 

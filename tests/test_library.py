@@ -39,3 +39,25 @@ def test_hand_on_synthetic_valley():
     assert out["basin"].sum() > 0.5 * rows * cols
     assert np.allclose(h[40, 28:33], [2, 1, 0, 1, 2])   # HAND = height above the channel
     assert h[40, 5] > 10                           # high on the valley side
+
+
+def test_tiles_cover_bbox_and_round_coords():
+    from fiman.library.__main__ import round_coords, tiles
+
+    t = tiles((-7.3, 38.7, -6.35, 39.6), 2)
+    assert len(t) == 4 and t[0].startswith("-7.30000,38.70000") and t[-1].endswith("-6.35000,39.60000")
+    assert round_coords({"c": [[39.123456789, -6.1]]}) == {"c": [[39.12346, -6.1]]}
+
+
+def test_region_mode_has_no_outlet():
+    pytest.importorskip("pysheds")
+    import numpy as np
+    from affine import Affine
+
+    from fiman.library import hand
+
+    dem = np.add.outer(np.zeros(20), np.abs(np.arange(20) - 10)).astype("float32") + 5
+    dem[:, 10] = np.linspace(5, 4, 20)
+    out = hand.compute(dem, Affine(30, 0, 500000, 0, -30, 9200000), "EPSG:32737", None, 30,
+                       outlet_snap_min_area_km2=0.5, stream_min_area_km2=0.005)
+    assert out["basin"].all() and np.nanmax(out["hand"]) > 0

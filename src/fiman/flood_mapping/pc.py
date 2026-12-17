@@ -86,6 +86,7 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
 
     mask = detect.detect(event_db, base_db, cfg, res, dem=dem, water_occurrence=water)
     geobox = ev_ds.odc.geobox
+    mask &= ~exclusion_mask(aoi, geobox.affine, str(geobox.crs), mask.shape)
     return {
         "status": "ok",
         "mask": mask,
@@ -97,6 +98,22 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
         "baseline_scene_count": len(base_items),
         "masks_used": {"dem": dem is not None, "permanent_water": water is not None},
     }
+
+
+def exclusion_mask(aoi: dict, affine, crs: str, shape: tuple[int, int]) -> np.ndarray:
+    """True for grid cells inside any of the AOI's `exclude_boxes` (lon/lat)."""
+    from pyproj import Transformer
+
+    out = np.zeros(shape, dtype=bool)
+    boxes = aoi.get("exclude_boxes") or []
+    if not boxes:
+        return out
+    to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
+    cols, rows = np.meshgrid(np.arange(shape[1]) + 0.5, np.arange(shape[0]) + 0.5)
+    lon, lat = to_wgs(*(affine * (cols, rows)))
+    for w, s, e, n in boxes:
+        out |= (lon >= w) & (lon <= e) & (lat >= s) & (lat <= n)
+    return out
 
 
 def polygons(mask: np.ndarray, affine, crs: str, simplify_m: float) -> dict:
@@ -134,7 +151,7 @@ def hotspot_status(mask, affine, crs: str, hotspots: list[dict], res: float,
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fiman.flood_mapping.pc", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="msimbazi")
+    p.add_argument("--aoi", default="dar_es_salaam")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--latest", action="store_true")
     g.add_argument("--event-start", type=config.parse_date)
@@ -177,10 +194,11 @@ def main(argv: list[str] | None = None) -> int:
         affine, crs = result.pop("affine"), result.pop("crs")
         area_km2 = round(float(mask.sum()) * res * res / 1e6, 3)
         thresholds = config.load_yaml(config.CONFIG_DIR / "alerts" / "thresholds.yaml")
+        zone = thresholds["zones"][aoi.get("alert_zone", "msimbazi_lower")]
         summary.update(result, flooded_area_km2=area_km2,
                        hotspots=hotspot_status(mask, affine, crs, aoi.get("hotspots", []), res),
                        alert_level=level_for(
-                           thresholds["zones"]["msimbazi_lower"]["flooded_area_km2"], area_km2))
+                           zone["flooded_area_km2"], area_km2))
         geojson = polygons(mask, affine, crs, cfg["planetary_computer"]["polygon_simplify_m"])
         summary["outputs"] = {"vector_geojson": "flood.geojson"}
     else:

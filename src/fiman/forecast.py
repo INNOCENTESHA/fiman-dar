@@ -94,8 +94,8 @@ def assess(responses: list[dict], points: list[dict], thresholds: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.forecast", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="msimbazi")
-    p.add_argument("--zone", default="msimbazi_lower")
+    p.add_argument("--aoi", default="dar_es_salaam")
+    p.add_argument("--zone", default="dar_region")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--bucket", default=os.environ.get("FIMAN_GCS_BUCKET"),
                    help="also upload to gs://BUCKET/forecast/AOI/latest.json")

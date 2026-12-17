@@ -1,0 +1,60 @@
+# Area of interest: the whole Dar es Salaam region (Kinondoni, Ubungo, Ilala, Temeke,
+# Kigamboni) and the neighbouring parts of Pwani that drain into or flood around it
+# (Bagamoyo, Kibaha, Kisarawe, Mkuranga), including the lower Ruvu floodplain.
+#
+# Coordinates are WGS84 (lon, lat) and approximate: verify hotspots and gauge sites with
+# Ramani Huria, the municipal councils and the Wami/Ruvu Basin Water Board.
+name: dar_es_salaam
+display_name: Dar es Salaam na maeneo jirani
+alert_zone: dar_region
+bbox: [38.70, -7.30, 39.60, -6.35]   # [west, south, east, north]
+# Parts of the bbox left out of the maps: the south of Unguja (Zanzibar), which has its own
+# warning service. Each box is [west, south, east, north].
+exclude_boxes:
+  - [39.25, -6.55, 39.60, -6.35]
+# Known flood hotspots, used for satellite reporting and as sensor candidate sites.
+hotspots:
+  # Msimbazi river
+  - {name: Jangwani,          lon: 39.2655, lat: -6.8125}
+  - {name: Kigogo,            lon: 39.2470, lat: -6.8240}
+  - {name: Mkwajuni,          lon: 39.2700, lat: -6.8060}
+  - {name: Tabata Relini,     lon: 39.2280, lat: -6.8330}
+  - {name: Vingunguti,        lon: 39.2290, lat: -6.8520}
+  # Mlalakuwa / Mbezi / Tegeta rivers (Kinondoni, Ubungo)
+  - {name: Bonde la Mpunga,   lon: 39.2560, lat: -6.7640}
+  - {name: Mbezi Beach,       lon: 39.2150, lat: -6.7150}
+  - {name: Kunduchi/Tegeta,   lon: 39.2000, lat: -6.6650}
+  - {name: Goba/Mbezi,        lon: 39.1400, lat: -6.7400}
+  # Kizinga and Mzinga rivers (Temeke)
+  - {name: Kiwalani,          lon: 39.2350, lat: -6.8650}
+  - {name: Mtoni Kijichi,     lon: 39.2750, lat: -6.8850}
+  - {name: Mbagala,           lon: 39.2600, lat: -6.9100}
+  # Coast
+  - {name: Kigamboni,         lon: 39.3300, lat: -6.8600}
+  # Pwani
+  - {name: Mlandizi (Ruvu),   lon: 38.7400, lat: -6.7100}
+  - {name: Bagamoyo,          lon: 38.9000, lat: -6.4400}
+  - {name: Mkuranga,          lon: 39.2000, lat: -7.1200}
+# Points where rainfall forecasts are sampled, spread over the region.
+rain_points:
+  - {name: Bagamoyo,             lon: 38.90, lat: -6.44}
+  - {name: Kibaha,               lon: 38.92, lat: -6.77}
+  - {name: Mbezi/Tegeta,         lon: 39.17, lat: -6.70}
+  - {name: Pugu/Kisarawe,        lon: 39.10, lat: -6.93}
+  - {name: Kinyerezi,            lon: 39.18, lat: -6.86}
+  - {name: Jangwani,             lon: 39.2655, lat: -6.8125}
+  - {name: Mbagala,              lon: 39.26, lat: -6.91}
+  - {name: Kigamboni,            lon: 39.36, lat: -6.90}
+  - {name: Mkuranga,             lon: 39.20, lat: -7.12}
+# Virtual river gauges (GloFAS model discharge, about 5 km cells, via Open-Meteo; no key).
+# Small urban rivers are only roughly resolved: replace with real gauges as they come online.
+# A gauge with snap_cells is moved to the wettest model cell within that many cells (5 km each);
+# use it only where the mapped point misses the river, as it can jump to a neighbouring river.
+gauges:
+  - {id: msimbazi-jangwani,  name: Msimbazi at Jangwani,  lon: 39.2655, lat: -6.8125, kind: virtual}
+  - {id: msimbazi-kinyerezi, name: Msimbazi at Kinyerezi, lon: 39.18,   lat: -6.86,   kind: virtual}
+  - {id: mbezi-beach,        name: Mbezi at Mbezi Beach,  lon: 39.205,  lat: -6.725,  kind: virtual, snap_cells: 1}
+  - {id: mpiji-bunju,        name: Mpiji at Bunju,        lon: 39.07,   lat: -6.58,   kind: virtual}
+  - {id: mzinga-mbagala,     name: Mzinga at Mbagala,     lon: 39.27,   lat: -6.90,   kind: virtual}
+  - {id: ruvu-mlandizi,      name: Ruvu at Mlandizi,      lon: 38.74,   lat: -6.71,   kind: virtual, snap_cells: 3}
+  - {id: ruvu-bagamoyo,      name: Ruvu near Bagamoyo,    lon: 38.92,   lat: -6.48,   kind: virtual, snap_cells: 3}

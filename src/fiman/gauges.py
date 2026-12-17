@@ -18,6 +18,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -72,11 +73,23 @@ def trend(today: float | None, yesterday: float | None, tolerance: float = 0.05)
     return "constant"
 
 
-def fetch(lat: float, lon: float, **params) -> dict:
-    r = requests.get(FLOOD_API, params={"latitude": lat, "longitude": lon, "daily": "river_discharge",
-                                        **params}, timeout=120)
-    r.raise_for_status()
-    return r.json()["daily"]
+def fetch(gauges: list[dict], tries: int = 4, **params) -> list[dict]:
+    """Daily discharge for all gauges in one request (Open-Meteo takes lists of coordinates)."""
+    query = {"latitude": ",".join(str(g["lat"]) for g in gauges),
+             "longitude": ",".join(str(g["lon"]) for g in gauges),
+             "daily": "river_discharge", **params}
+    for attempt in range(tries):
+        try:
+            r = requests.get(FLOOD_API, params=query, timeout=180)
+            r.raise_for_status()
+            data = r.json()
+            return [d["daily"] for d in (data if isinstance(data, list) else [data])]
+        except requests.RequestException as exc:
+            if attempt == tries - 1:
+                raise
+            print(f"flood API retry {attempt + 1}: {exc}", file=sys.stderr)
+            time.sleep(20 * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 def assess_gauge(g: dict, history: dict, recent: dict, today: dt.date) -> dict:
@@ -95,6 +108,23 @@ def assess_gauge(g: dict, history: dict, recent: dict, today: dt.date) -> dict:
     }
 
 
+GRID_DEG = 0.05  # GloFAS v4 cell size
+
+
+def candidates(g: dict) -> list[tuple[float, float]]:
+    """Model cells around a gauge (lat, lon), searched to find the main river channel."""
+    n = int(g.get("snap_cells", 0))
+    return [(round(g["lat"] + i * GRID_DEG, 4), round(g["lon"] + j * GRID_DEG, 4))
+            for i in range(-n, n + 1) for j in range(-n, n + 1)]
+
+
+def best_cell(cells: list[tuple[float, float]], series: list[dict]) -> int:
+    """Index of the cell with the largest mean discharge (the main channel)."""
+    means = [np.nanmean(np.array(s.get("river_discharge") or [np.nan], dtype=float)) for s in series]
+    means = [m if np.isfinite(m) else -1.0 for m in means]
+    return int(np.argmax(means))
+
+
 def worst_alert(gauges: list[dict]) -> str | None:
     order = ("watch", "warning", "evacuate")
     found = [TO_ALERT[x] for g in gauges for x in (g.get("level"), g.get("forecast_level")) if x in TO_ALERT]
@@ -104,17 +134,27 @@ def worst_alert(gauges: list[dict]) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.gauges", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="msimbazi")
+    p.add_argument("--aoi", default="dar_es_salaam")
     p.add_argument("--out", help="write gauges.json here")
     args = p.parse_args(argv)
     aoi = config.load_aoi(args.aoi)
     today = dt.date.today()
     out = []
-    for g in aoi.get("gauges", []):
-        history = fetch(g["lat"], g["lon"], start_date="1984-01-01",
-                        end_date=(today - dt.timedelta(days=60)).isoformat())
-        recent = fetch(g["lat"], g["lon"], past_days=14, forecast_days=10)
-        out.append(assess_gauge(g, history, recent, today))
+    gauges = aoi.get("gauges", [])
+    # Snap each gauge to the wettest model cell nearby: small rivers and coarse 5 km cells
+    # rarely line up, and the point as mapped may fall on a cell with no river.
+    cells = [c for g in gauges for c in candidates(g)]
+    recent_all = fetch([{"lat": la, "lon": lo} for la, lo in cells], past_days=14, forecast_days=10)
+    model, recents, k = [], [], 0
+    for g in gauges:
+        n = len(candidates(g))
+        i = best_cell(cells[k:k + n], recent_all[k:k + n])
+        model.append({"lat": cells[k + i][0], "lon": cells[k + i][1]})
+        recents.append(recent_all[k + i])
+        k += n
+    histories = fetch(model, start_date="1984-01-01", end_date=(today - dt.timedelta(days=60)).isoformat())
+    for g, m, history, recent in zip(gauges, model, histories, recents, strict=True):
+        out.append({**assess_gauge(g, history, recent, today), "model_lat": m["lat"], "model_lon": m["lon"]})
     result = {"source": "GloFAS v4 via Open-Meteo Flood API (virtual gauges, model estimates)",
               "levels": list(LEVELS), "alert_level": worst_alert(out), "gauges": out,
               "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}

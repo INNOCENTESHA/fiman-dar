@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FIMAN Dar es Salaam: Ramani ya Mafuriko</title>
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
     #map { position: absolute; inset: 0; }
@@ -38,7 +38,7 @@
     <p class="muted" data-t="official"></p>
     <p class="muted" data-t="source"></p>
   </div>
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="vendor/maplibre-gl.js"></script>
   <script src="config.js"></script>
   <script>
     const T = {
@@ -104,18 +104,22 @@
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
     render();
 
-    const map = new maplibregl.Map({
-      container: "map",
-      style: "https://tiles.openfreemap.org/styles/liberty",
-      center: cfg.center, zoom: cfg.zoom,
-    });
-    map.addControl(new maplibregl.NavigationControl());
+    // If the map library or basemap cannot load, the forecast panel still works.
+    let map = null;
+    try {
+      map = new maplibregl.Map({
+        container: "map",
+        style: "https://tiles.openfreemap.org/styles/liberty",
+        center: cfg.center, zoom: cfg.zoom,
+      });
+      map.addControl(new maplibregl.NavigationControl());
+    } catch (err) { console.error("map unavailable", err); }
 
     const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => {
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.json();
     });
-    const mapReady = new Promise((resolve) => map.on("load", resolve));
+    const mapReady = new Promise((resolve) => map && map.on("load", resolve));
 
     // The panel does not wait for the basemap, so it still works if map tiles are slow.
     getJson("data/forecast.json").then(async (data) => {

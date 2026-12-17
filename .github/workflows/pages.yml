@@ -32,6 +32,12 @@ jobs:
       - run: pip install -e .
       - name: Refresh rainfall forecast
         run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
+      - name: Bundle the map library (no third-party CDN at run time)
+        run: |
+          npm pack maplibre-gl@4.7.1 --silent
+          tar -xzf maplibre-gl-4.7.1.tgz
+          mkdir -p web/vendor
+          cp package/dist/maplibre-gl.js package/dist/maplibre-gl.css package/LICENSE.txt web/vendor/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

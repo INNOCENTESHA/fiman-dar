@@ -11,3 +11,5 @@ __pycache__/
 *.tif
 *.tiff
 data/
+web/vendor/
+web/data/

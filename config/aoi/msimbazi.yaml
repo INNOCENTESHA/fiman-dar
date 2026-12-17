@@ -1,0 +1,21 @@
+# Area of interest: Msimbazi river basin, Dar es Salaam.
+#
+# The basin outline is derived in the cloud at run time from HydroBASINS
+# level 12 (WWF/HydroSHEDS) by tracing every sub-basin upstream of the outlet.
+# The bounding box is used to pre-select sub-basins and as a fallback.
+# Coordinates are WGS84 (lon, lat). They are approximate: verify against
+# Ramani Huria / Msimbazi Basin Development Project data before operational use.
+name: msimbazi
+display_name: Msimbazi Basin
+outlet:            # Msimbazi river mouth near Selander Bridge
+  lon: 39.2836
+  lat: -6.8053
+bbox: [39.04, -7.02, 39.31, -6.76]   # [west, south, east, north]
+hydrobasins_level: 12
+# Known flood hotspots used for reporting and as sensor candidate sites.
+hotspots:
+  - {name: Jangwani,        lon: 39.2655, lat: -6.8125}
+  - {name: Kigogo,          lon: 39.2470, lat: -6.8240}
+  - {name: Mkwajuni,        lon: 39.2700, lat: -6.8060}
+  - {name: Tabata Relini,   lon: 39.2280, lat: -6.8330}
+  - {name: Vingunguti,      lon: 39.2290, lat: -6.8520}

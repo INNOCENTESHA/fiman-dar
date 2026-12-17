@@ -1,0 +1,25 @@
+# Sentinel-1 change-detection settings. All processing runs in Google Earth Engine.
+sentinel1:
+  collection: COPERNICUS/S1_GRD
+  instrument_mode: IW
+  polarisation: VV          # VV is most sensitive to open flood water
+  speckle_radius_m: 50      # focal median radius
+baseline:
+  # Dry season (June to September) of the year before the event is used as the
+  # "normal" reference when no explicit baseline dates are given.
+  dry_season_months: [6, 9]
+detection:
+  diff_threshold_db: -3.0   # event minus baseline backscatter, in dB
+  max_event_db: -15.0       # flooded pixels must also be dark in the event image
+  min_connected_pixels: 8   # remove isolated speckle
+masks:
+  permanent_water_occurrence: 80   # JRC Global Surface Water occurrence (%)
+  max_slope_deg: 5                 # Copernicus GLO-30 DEM
+  max_hand_m: 15                   # MERIT Hydro height above nearest drainage
+exposure:
+  population: WorldPop/GP/100m/pop
+  population_country: TZA
+  population_year: 2020
+export:
+  scale_m: 10
+  crs: EPSG:4326

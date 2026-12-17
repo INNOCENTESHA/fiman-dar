@@ -1,0 +1,80 @@
+# FIMAN Dar es Salaam
+
+**Flood Inundation Mapping and Alert Network** for the Dar es Salaam region.
+Open source (Apache 2.0) and fully cloud-hosted: no part of the system, and no data,
+lives on anyone's personal computer.
+
+> Status: early development. The first piece, Sentinel-1 flood extent mapping for the
+> Msimbazi basin, is in place. Alerts are produced with CAP status `Exercise` only;
+> official warnings remain the role of the Tanzania Meteorological Authority (TMA).
+
+## What it does
+
+| Part | Where it runs | Status |
+|---|---|---|
+| Sentinel-1 flood extent mapping (Msimbazi) | Google Earth Engine, triggered by GitHub Actions | ✅ first version |
+| Flood maps (Cloud-Optimised GeoTIFF + GeoJSON) | Google Cloud Storage | ✅ |
+| Sensor, report and alert database | Supabase (PostgreSQL + PostGIS) | schema ready |
+| Swahili SMS alerts | Africa's Talking API | sender ready |
+| CAP 1.2 alert messages (Swahili + English) | GitHub Actions / cloud function | builder ready |
+| Public flood map | MapLibre on GitHub Pages | ✅ first version |
+| Hydraulic scenario library (LISFLOOD-FP) | cloud runners | planned |
+| IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
+
+See [docs/architecture.md](docs/architecture.md) for the full design.
+
+## Flood mapping method
+
+Change detection on Sentinel-1 radar, which sees through cloud:
+
+1. Event images (latest 12 days, or chosen dates) are compared with a dry-season
+   baseline (June to September) from the same satellite orbit.
+2. Pixels whose backscatter drops by more than 3 dB and are darker than -15 dB are flagged.
+3. Permanent water (JRC), slopes over 5° (Copernicus DEM) and land more than 15 m above
+   the nearest drain (MERIT Hydro HAND) are removed, as are tiny speckle clusters.
+4. The basin outline is traced in the cloud from HydroBASINS, upstream of the Msimbazi mouth.
+5. Outputs: flood raster and polygons, flooded area, people exposed (WorldPop), and the
+   flooded share around hotspots such as Jangwani and Kigogo.
+
+All settings are in [`config/flood_mapping.yaml`](config/flood_mapping.yaml).
+
+## Cloud setup (one time)
+
+Everything is configured in web consoles; nothing is installed locally.
+
+1. **Google Cloud project** with the Earth Engine API enabled and the project
+   [registered for Earth Engine](https://code.earthengine.google.com/register)
+   (free for non-commercial and research use).
+2. **Service account** with roles *Earth Engine Resource Writer* and
+   *Storage Object Admin*. Create a JSON key in the console and paste it into the GitHub
+   secret `EE_SERVICE_ACCOUNT_KEY`. Do not download it anywhere else.
+3. **Cloud Storage bucket** (region `africa-south1` is closest) for outputs. To serve the
+   public map, grant `allUsers` the *Storage Object Viewer* role and set CORS to allow GET.
+4. In the GitHub repo, set Actions **variables** `GOOGLE_CLOUD_PROJECT` and `FIMAN_GCS_BUCKET`.
+5. Enable **GitHub Pages** (Settings → Pages → Source: GitHub Actions) and put the bucket URL in
+   [`web/config.js`](web/config.js).
+6. Optional: create a **Supabase** project and run
+   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) in its SQL editor.
+
+Then open **Actions → Flood mapping (Sentinel-1) → Run workflow**. To check the method on a
+known event, enter `2024-04-18` and `2024-05-01` (the April 2024 floods).
+
+## Developing in the cloud
+
+Open the repo in **GitHub Codespaces** (Code → Codespaces) to edit and run tests in the
+browser. Tests need no credentials:
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+## Data sources
+
+Copernicus Sentinel-1 and GLO-30 DEM (ESA/EU), JRC Global Surface Water, MERIT Hydro,
+HydroSHEDS/HydroBASINS (WWF), WorldPop, OpenStreetMap / Ramani Huria, OpenFreeMap basemap.
+Each keeps its own licence and attribution requirements.
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE).

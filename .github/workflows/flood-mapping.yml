@@ -1,0 +1,60 @@
+# Runs Sentinel-1 flood mapping in Google Earth Engine on GitHub's cloud runners.
+# Results go straight to Google Cloud Storage; nothing is kept on a local machine.
+name: Flood mapping (Sentinel-1)
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # daily, 09:00 Dar es Salaam time (a new Sentinel-1 pass arrives about every 12 days)
+  workflow_dispatch:
+    inputs:
+      event_start:
+        description: "Event start date (YYYY-MM-DD). Leave empty for the latest 12 days."
+        required: false
+      event_end:
+        description: "Event end date, exclusive (YYYY-MM-DD)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flood-mapping
+  cancel-in-progress: false
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EE_SERVICE_ACCOUNT_KEY: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
+      GOOGLE_CLOUD_PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+      FIMAN_GCS_BUCKET: ${{ vars.FIMAN_GCS_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[cloud]"
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
+      - name: Map flood extent
+        env:
+          EVENT_START: ${{ inputs.event_start }}
+          EVENT_END: ${{ inputs.event_end }}
+        run: |
+          if [ -n "$EVENT_START" ]; then
+            args="--event-start $EVENT_START"
+            [ -n "$EVENT_END" ] && args="$args --event-end $EVENT_END"
+          else
+            args="--latest"
+          fi
+          python -m fiman.flood_mapping $args | tee "$RUNNER_TEMP/summary.json"
+      - name: Job summary
+        run: |
+          echo '### Flood mapping result' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

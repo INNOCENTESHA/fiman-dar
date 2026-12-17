@@ -1,0 +1,12 @@
+# Alert levels per zone. Values are placeholders to be agreed with TMA and the
+# Wami/Ruvu Basin Water Board before any public alert is sent.
+levels:
+  - {code: watch,    sw: Tahadhari,          en: Watch,    severity: Moderate, urgency: Future}
+  - {code: warning,  sw: Onyo,               en: Warning,  severity: Severe,   urgency: Expected}
+  - {code: evacuate, sw: Hamisha Mara Moja,  en: Evacuate, severity: Extreme,  urgency: Immediate}
+zones:
+  msimbazi_lower:
+    name: Msimbazi Chini (Jangwani, Mkwajuni, Kigogo)
+    rainfall_24h_mm:   {watch: 50,  warning: 80,  evacuate: 120}
+    water_level_m:     {watch: 1.5, warning: 2.5, evacuate: 3.5}
+    flooded_area_km2:  {watch: 0.5, warning: 2.0, evacuate: 5.0}

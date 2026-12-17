@@ -1,0 +1,13 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+# Never commit credentials. Keys live only in GitHub Actions secrets.
+*.json.key
+*service-account*.json
+.env
+# Data stays in cloud storage, not in the repo or on anyone's PC.
+*.tif
+*.tiff
+data/

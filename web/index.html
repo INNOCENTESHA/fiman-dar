@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIMAN Dar es Salaam: Ramani ya Mafuriko</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 12px; left: 12px; max-width: 320px; background: #fff;
+             padding: 12px 14px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+    #panel h1 { font-size: 16px; margin: 0 0 6px; }
+    #panel p { font-size: 13px; margin: 4px 0; }
+    .level { font-weight: 600; text-transform: uppercase; }
+    .watch { color: #b58900; } .warning { color: #cb4b16; } .evacuate { color: #dc322f; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="panel">
+    <h1>Ramani ya Mafuriko, Bonde la Msimbazi</h1>
+    <p id="status">Inapakia taarifa...</p>
+    <p style="color:#666">Chanzo: Sentinel-1 (Copernicus). Taarifa rasmi za tahadhari hutolewa na TMA.</p>
+  </div>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const cfg = window.FIMAN_CONFIG;
+    const map = new maplibregl.Map({
+      container: "map",
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      center: cfg.center, zoom: cfg.zoom,
+    });
+    map.addControl(new maplibregl.NavigationControl());
+
+    const levelSw = { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" };
+    const status = document.getElementById("status");
+
+    async function load() {
+      const latestUrl = `${cfg.dataBaseUrl}/flood/${cfg.aoi}/latest.json`;
+      const summary = await fetch(latestUrl, { cache: "no-store" }).then(r => r.json());
+      const lvl = summary.alert_level;
+      status.innerHTML =
+        `Picha za ${summary.event_window[0]} hadi ${summary.event_window[1]}<br>` +
+        `Eneo lililofurika: <b>${summary.flooded_area_km2} km²</b><br>` +
+        `Watu walio hatarini: <b>${summary.exposed_population.toLocaleString()}</b><br>` +
+        (lvl ? `Kiwango: <span class="level ${lvl}">${levelSw[lvl]}</span>` : "Hakuna tahadhari");
+      const vec = summary.outputs.vector_geojson.replace(/^gs:\/\/[^/]+/, cfg.dataBaseUrl);
+      map.addSource("flood", { type: "geojson", data: vec });
+      map.addLayer({ id: "flood", type: "fill", source: "flood",
+                     paint: { "fill-color": "#1e6fd9", "fill-opacity": 0.55 } });
+    }
+    map.on("load", () => load().catch(err => {
+      status.textContent = "Taarifa hazipatikani kwa sasa.";
+      console.error(err);
+    }));
+  </script>
+</body>
+</html>

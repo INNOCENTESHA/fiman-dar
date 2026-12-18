@@ -104,7 +104,7 @@ def load_inputs(cfg: dict):
 
         ds = odc.stac.load(pc.latest_set(items), bands=["map"], crs=lc["crs"], resolution=lc["resolution_m"],
                            bbox=lc["domain"], resampling="mode")
-        wc = ds["map"].isel(time=0).values
+        wc = ds["map"].max("time").values  # tiles may land in separate time slices
         wc = wc[: dem.shape[0], : dem.shape[1]]
     return dem, affine, wc
 

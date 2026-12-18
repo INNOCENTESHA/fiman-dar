@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "40 */6 * * *"
   push:
-    branches: [main, rain-driven-flood]  # TEMP: branch trigger for testing
+    branches: [main]
     paths: ["src/fiman/models/forecast_flood.py", ".github/workflows/flood-forecast.yml"]
   workflow_dispatch:
     inputs:
@@ -113,7 +113,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e .
+      - run: pip install -e ".[open-data]"
       - uses: actions/download-artifact@v4
         with:
           name: rain

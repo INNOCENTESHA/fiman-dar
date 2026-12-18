@@ -58,5 +58,5 @@ gauges:
   - {id: mbezi-beach,        name: Mbezi at Mbezi Beach,  lon: 39.205,  lat: -6.725,  kind: virtual, snap_cells: 1}
   - {id: mpiji-bunju,        name: Mpiji at Bunju,        lon: 39.07,   lat: -6.58,   kind: virtual}
   - {id: mzinga-mbagala,     name: Mzinga at Mbagala,     lon: 39.27,   lat: -6.90,   kind: virtual}
-  - {id: ruvu-mlandizi,      name: Ruvu at Mlandizi,      lon: 38.74,   lat: -6.71,   kind: virtual, snap_cells: 3}
-  - {id: ruvu-bagamoyo,      name: Ruvu near Bagamoyo,    lon: 38.92,   lat: -6.48,   kind: virtual, snap_cells: 3}
+  - {id: ruvu-mlandizi,      name: Ruvu at Mlandizi,      lon: 38.74,   lat: -6.71,   kind: virtual, snap_cells: 3, model_min_km2: 10000}
+  - {id: ruvu-bagamoyo,      name: Ruvu near Bagamoyo,    lon: 38.92,   lat: -6.48,   kind: virtual, snap_cells: 3, model_min_km2: 10000}

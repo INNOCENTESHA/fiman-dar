@@ -29,7 +29,8 @@ lives on anyone's personal computer.
 | Resident sign-up and flood reports by USSD | Supabase Edge Function + Africa's Talking | ✅ (needs accounts) |
 | "What if" inundation library (8 water levels, 0.5 to 5 m) with flooded buildings, roads, schools and clinics from OpenStreetMap, like NC FIMAN's map libraries | GitHub Actions (HAND from Copernicus GLO-30), shown on the public map with a slider | ✅ |
 | River gauges with NC FIMAN-style ratings (Normal, Monitor, Minor, Moderate, Major), trend and 7-day forecast peak | GloFAS virtual gauges via Open-Meteo, on the map and feeding alerts | ✅ |
-| Hydraulic scenario library (LISFLOOD-FP or HEC-RAS 2D) | cloud runners | planned |
+| Heavy-rain flood depth scenarios (50, 80, 120, 160 mm in 24 h) with flooded area, buildings and hotspot depths | LISFLOOD-FP 8.2 (open source), rain on grid at 60 m, weekly on GitHub Actions, on the public map | ✅ |
+| River flow model for the Ruvu and Dar es Salaam rivers: 4 years of ERA5 weather plus the 10-day forecast, flow at each gauge | Wflow.jl 1.0.4 (Deltares, open source), daily on GitHub Actions, on the public map | ✅ (uncalibrated) |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
 
 See [docs/architecture.md](docs/architecture.md) for the full design, and [docs/case-studies.md](docs/case-studies.md) for what we borrowed from NC FIMAN and other flood warning systems.
@@ -94,13 +95,34 @@ known event, enter `2024-04-18` and `2024-05-01` (the April 2024 floods).
 
 ## Developing in the cloud
 
-Open the repo in **GitHub Codespaces** (Code → Codespaces) to edit and run tests in the
-browser. Tests need no credentials:
+Open the repo in **GitHub Codespaces** (Code → Codespaces → Create codespace). It is VS Code,
+in the browser or in the VS Code desktop app, running on a GitHub cloud machine, so no data
+lands on your computer. `.devcontainer/` installs the Python packages and compiles
+LISFLOOD-FP automatically (about 5 minutes the first time). Then, in the VS Code terminal:
 
 ```bash
-pip install -e ".[dev]"
-pytest
+pytest                                   # tests, no credentials needed
+python -m fiman.forecast                 # rainfall forecast for the region
+python -m fiman.gauges                   # river gauges
+python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir /tmp/model --scenarios 80
+python -m fiman.models.wflow build --dir /tmp/wflow && python -m fiman.models.wflow forcing --dir /tmp/wflow
+julia -t 4 -e 'using Wflow; Wflow.run(ARGS[1])' /tmp/wflow/wflow_sbm.toml
+python -m fiman.models.wflow report --dir /tmp/wflow --out /tmp/wflow/wflow.json
 ```
+
+An 80 mm storm takes about 20 minutes with 4 cores. Codespaces is free for a limited number
+of hours a month on personal accounts; stop the codespace when you are done.
+
+## Flood models
+
+- **LISFLOOD-FP** (University of Bristol, open source): rain falls on every 60 m cell of the
+  central Dar domain (Kinondoni, Ilala, Temeke, Ubungo, Kigamboni) and flows over the
+  Copernicus GLO-30 terrain. Friction comes from ESA WorldCover. Drains and culverts are
+  not in the model, so depths are indicative. Settings: `config/models.yaml`.
+- **Wflow** (Deltares, open source): the Ruvu, Msimbazi, Mbezi, Mpiji and Mzinga catchments
+  at about 1 km, built from GLO-90 terrain with pyflwdir. Soil values are uniform for now
+  and the model is not yet calibrated against measured river flow; that needs gauge data
+  from the Wami-Ruvu Basin Water Board.
 
 ## Data sources
 

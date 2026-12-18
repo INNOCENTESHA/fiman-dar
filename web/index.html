@@ -9,6 +9,9 @@
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
     #map { position: absolute; inset: 0; background: #dfe6ec; }
     .rain-label { background: rgba(255,255,255,.9); border: 0; box-shadow: none; font-weight: 600; }
+    #modelButtons button { margin: 2px 4px 2px 0; padding: 4px 8px; border: 1px solid #b8c4d0; border-radius: 6px;
+                           background: #fff; cursor: pointer; font-size: 12px; }
+    #modelButtons button.on { background: #0b4fa8; color: #fff; border-color: #0b4fa8; }
     #panel { position: absolute; z-index: 1000; top: 12px; left: 12px; width: 320px; max-width: calc(100% - 48px);
              max-height: calc(100% - 48px); overflow: auto; background: #fff; padding: 14px 16px;
              border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
@@ -46,6 +49,14 @@
       <ul id="gaugeList"></ul>
       <p class="muted" data-t="gaugeNote"></p>
     </div>
+    <div id="modelBox" hidden>
+      <h2 data-t="modelHead"></h2>
+      <p class="muted" data-t="modelHelp"></p>
+      <div id="modelButtons"></div>
+      <p id="modelLine"></p>
+      <ul id="modelSpots"></ul>
+      <p class="muted" data-t="modelNote"></p>
+    </div>
     <div id="whatif" hidden>
       <h2 data-t="whatifHead"></h2>
       <label for="stage" class="muted" data-t="whatifHelp"></label>
@@ -67,10 +78,17 @@
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
         gaugeHead: "Vipimo vya mto (makadirio)",
-        gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS, si kipimo halisi cha mto.",
+        gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS na modeli yetu ya Wflow, si kipimo halisi cha mto.",
         gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
         trends: { rising: "inapanda", falling: "inashuka", constant: "haibadiliki" },
         gaugeLine: (q, tr, peak, day) => `m³/s ${q} (${tr}); kilele cha utabiri m³/s ${peak} tarehe ${day}`,
+        wflowLine: (q, peak, day) => `Modeli ya Wflow: m³/s ${q}; kilele cha utabiri m³/s ${peak} tarehe ${day}`,
+        modelHead: "Mvua kubwa ikinyesha (modeli)",
+        modelHelp: "Chagua kiasi cha mvua ya saa 24 kuona kina cha maji kinachotarajiwa (LISFLOOD-FP):",
+        modelLine: (km2, b) => `Maji ya kina cha m 0.3 au zaidi: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
+        modelSpot: (n, d) => `${n}: hadi <b>m ${d}</b>`,
+        modelNote: "Makadirio ya modeli: mifereji haijaingizwa; tumia kama mwongozo.",
+        depth: "Kina (m)",
         whatifHead: "Je, maji yakipanda?",
         whatifHelp: "Sogeza kuona eneo litakalofurika maji yakipanda juu ya mto:",
         stageLine: (m, km2) => `Maji <b>m ${m}</b> juu ya mto: <b>km² ${km2}</b> zinafurika`,
@@ -96,10 +114,17 @@
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
         gaugeHead: "River gauges (model estimates)",
-        gaugeNote: "Modelled river flow from GloFAS, not a physical gauge reading.",
+        gaugeNote: "Modelled river flow from GloFAS and our own Wflow model, not a physical gauge reading.",
         gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
         trends: { rising: "rising", falling: "falling", constant: "steady" },
         gaugeLine: (q, tr, peak, day) => `${q} m³/s (${tr}); forecast peak ${peak} m³/s on ${day}`,
+        wflowLine: (q, peak, day) => `Wflow model: ${q} m³/s; forecast peak ${peak} m³/s on ${day}`,
+        modelHead: "Heavy rain scenarios (model)",
+        modelHelp: "Pick a 24-hour rainfall total to see the expected water depth (LISFLOOD-FP):",
+        modelLine: (km2, b) => `Water 0.3 m deep or more: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
+        modelSpot: (n, d) => `${n}: up to <b>${d} m</b>`,
+        modelNote: "Model estimate: drains are not included; use as guidance.",
+        depth: "Depth (m)",
         whatifHead: "What if the river rises?",
         whatifHelp: "Drag to see what floods when water rises above the river:",
         stageLine: (m, km2) => `Water <b>${m} m</b> above the river: <b>${km2} km²</b> flooded`,
@@ -123,6 +148,7 @@
     };
     let lang = "sw";
     let forecast = null, flood = null, floodError = false, forecastError = false;
+    let model = null, modelPick = 0, modelLayer = null;
     let gauges = null, library = null, stageLayer = null, facilityLayer = null;
     const cfg = window.FIMAN_CONFIG;
     const $ = (id) => document.getElementById(id);
@@ -158,6 +184,7 @@
       else $("flood").textContent = floodError ? t.unavailable : t.noFlood;
       renderStage();
       renderGauges();
+      renderModel();
     }
 
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
@@ -207,6 +234,37 @@
       L.geoJSON(geo, { style: { color: "#1e6fd9", weight: 1, fillOpacity: 0.5 } }).addTo(map);
     }).catch((err) => { console.error(err); render(); });
 
+    // LISFLOOD-FP storm scenarios.
+    const depthColour = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"];
+    function renderModel() {
+      if (!model) return;
+      const t = T[lang], sc = model.scenarios[modelPick];
+      $("modelButtons").innerHTML = model.scenarios.map((x, i) =>
+        `<button data-i="${i}" class="${i === modelPick ? "on" : ""}">${x.rain_24h_mm} mm</button>`).join("");
+      $("modelButtons").querySelectorAll("button").forEach((b) => { b.onclick = () => showModel(Number(b.dataset.i)); });
+      $("modelLine").innerHTML = t.modelLine(sc.flooded_km2[">=0.3m"], sc.buildings ? sc.buildings[">=0.3m"] : null);
+      $("modelSpots").innerHTML = sc.hotspots.filter((h) => h.max_depth_m >= 0.3)
+        .sort((a, b) => b.max_depth_m - a.max_depth_m).slice(0, 6)
+        .map((h) => `<li>${t.modelSpot(esc(h.name), h.max_depth_m)}</li>`).join("");
+    }
+    async function showModel(i) {
+      modelPick = i;
+      renderModel();
+      if (!map) return;
+      const geo = await getJson(`data/model/${model.scenarios[i].file}`);
+      if (modelLayer) map.removeLayer(modelLayer);
+      modelLayer = L.geoJSON(geo, { style: (f) => ({ stroke: false, fillOpacity: 0.6,
+        fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) })
+        .bindTooltip((l) => `${T[lang].depth}: ${l.feature.properties.min_m}` +
+          (l.feature.properties.max_m ? `–${l.feature.properties.max_m}` : "+")).addTo(map);
+    }
+    getJson("data/model/model.json").then((data) => {
+      model = data;
+      if (!model.scenarios || !model.scenarios.length) return;
+      $("modelBox").hidden = false;
+      return showModel(Math.min(1, model.scenarios.length - 1));
+    }).catch((err) => console.error("model unavailable", err));
+
     // River gauges (GloFAS virtual gauges, NC FIMAN-style levels).
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
     const fmt = (x) => x == null ? "–" : Number(x).toFixed(1);
@@ -216,9 +274,21 @@
       $("gaugeList").innerHTML = gauges.gauges.map((g) => {
         const lvl = g.level || "normal";
         return `<li><b>${esc(g.name)}</b> <span class="badge ${lvl}">${t.gaugeLevels[lvl]}</span><br>` +
-          `<span class="muted">${t.gaugeLine(fmt(g.discharge), t.trends[g.trend] || "–", fmt(g.forecast_peak), esc(g.forecast_peak_day || "–"))}</span></li>`;
+          `<span class="muted">${t.gaugeLine(fmt(g.discharge), t.trends[g.trend] || "–", fmt(g.forecast_peak), esc(g.forecast_peak_day || "–"))}</span>` +
+          wflowHtml(g.id) + `</li>`;
       }).join("");
     }
+    // Our own Wflow river model (runs daily on GitHub Actions), shown under each gauge.
+    let wflow = null;
+    function wflowHtml(id) {
+      const w = wflow && wflow.gauges.find((x) => x.id === id);
+      if (!w) return "";
+      const lvl = w.forecast_level || w.level;
+      const badge = lvl ? ` <span class="badge ${lvl}">${T[lang].gaugeLevels[lvl]}</span>` : "";
+      return `<br><span class="muted">${T[lang].wflowLine(fmt(w.discharge), fmt(w.forecast_peak), esc(w.forecast_peak_day || "–"))}</span>${badge}`;
+    }
+    getJson("data/wflow/wflow.json").then((data) => { wflow = data; renderGauges(); })
+      .catch(() => {});
     getJson("data/gauges.json").then((data) => {
       gauges = data;
       $("gaugeBox").hidden = false;

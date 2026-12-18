@@ -1,0 +1,41 @@
+# Physically based flood models, run on GitHub Actions (open source).
+#
+# LISFLOOD-FP (University of Bristol / Sheffield; source on Zenodo) solves shallow-water flow
+# over the terrain. Here it is used "rain on grid": the storm falls on every cell, so street
+# flooding and the small urban rivers (Msimbazi, Mzinga, Kizinga, Mbezi...) both appear.
+lisflood:
+  source_url: https://zenodo.org/records/13121102/files/LISFLOOD-FP-v8.2.zip?download=1
+  source_md5: a0a607cf68078b56a9c50c7013cafa95
+  # Dar es Salaam city and its river valleys, [west, south, east, north]. The Ruvu floodplain
+  # needs river inflow from Wflow and gets its own domain later.
+  domain: [39.05, -7.00, 39.45, -6.60]
+  crs: EPSG:32737
+  resolution_m: 60
+  sea_level_m: 0.5           # cells at or below this are sea: water leaves through them
+  storm_hours: 24
+  run_hours: 30              # storm plus 6 hours of draining
+  peak_hour: 12              # storm centred in the day
+  peak_width_h: 3.0          # spread of the bell-shaped storm (most rain within +/- 6 h)
+  infiltration_mm_h: 3.0     # soil soaking, applied while water stands on a cell
+  min_depth_m: 0.15          # shallower water is not mapped as flooding
+  depth_classes_m: [0.15, 0.3, 0.5, 1.0, 2.0]
+  map_min_depth_m: 0.3       # map polygons start here (keeps files small); counts use all classes
+  # Scenarios: 24-hour rainfall totals in mm. 50/80/120 are FIMAN's watch/warning/evacuate
+  # thresholds; 160 mm is about the 20-21 December 2011 storm.
+  scenarios_mm: [50, 80, 120, 160]
+  # Manning's n by ESA WorldCover class (10 m, 2021) from Planetary Computer.
+  manning:
+    default: 0.06
+    classes: {10: 0.10, 20: 0.07, 30: 0.05, 40: 0.06, 50: 0.035, 60: 0.03, 70: 0.03,
+              80: 0.03, 90: 0.07, 95: 0.10, 100: 0.05}
+
+# Wflow (Deltares, MIT licence): daily rain -> soil -> river flow, for the whole Ruvu basin
+# (Uluguru mountains to Bagamoyo) and the Dar es Salaam rivers. Built from open data only.
+wflow:
+  bbox: [37.2, -7.9, 39.6, -6.2]   # [west, south, east, north]
+  fine_res_deg: 0.000833333       # Copernicus GLO-90 (3 arc-seconds)
+  upscale_factor: 12              # model cells of 0.01 degrees, about 1.1 km
+  river_min_area_km2: 20
+  weather_step_deg: 0.5           # ERA5 is 0.25 deg; coarser keeps within Open-Meteo's free quota
+  history_years: 4                # spin-up and statistics for the gauge ratings
+  forecast_days: 10

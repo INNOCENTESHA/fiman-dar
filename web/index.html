@@ -54,6 +54,13 @@
     <h2 data-t="rainHead"></h2>
     <p id="rain"></p>
     <ul id="rainPoints"></ul>
+    <div id="fcBox" hidden>
+      <h2 data-t="fcHead"></h2>
+      <p id="fcLine"></p>
+      <ul id="fcSpots"></ul>
+      <p class="muted" id="fcNote"></p>
+    </div>
+    <p><a href="dashboard.html" data-t="dashLink"></a></p>
     <h2 data-t="floodHead"></h2>
     <p id="flood"></p>
     <div id="gaugeBox" hidden>
@@ -89,19 +96,24 @@
         title: "Ramani ya Mafuriko: Dar es Salaam na maeneo jirani",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
+        fcHead: "Utabiri wa mafuriko (mvua halisi + utabiri)", dashLink: "Fungua dashibodi ya takwimu →",
+        fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
+        fcSkip: (mm, t) => `Hakuna mvua ya kusababisha mafuriko: mvua kubwa zaidi ya saa 24 ni mm ${mm} (kiwango cha kuendesha modeli ni mm ${t}).`,
+        fcSpot: (n, d, w) => `${n}: hadi <b>m ${d}</b>` + (w ? `, kilele ${w}` : ""),
+        fcNote: (w) => `LISFLOOD-FP kwa eneo lote, inaendeshwa kila saa 6 kwa mvua ya Open-Meteo. Imesasishwa ${w}.`,
         gaugeHead: "Vipimo vya mto (makadirio)",
         gaugeNote: "Makadirio ya mtiririko wa maji kutoka GloFAS na modeli yetu ya Wflow, si kipimo halisi cha mto.",
         gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
         trends: { rising: "inapanda", falling: "inashuka", constant: "haibadiliki" },
         gaugeLine: (q, tr, peak, day) => `m³/s ${q} (${tr}); kilele cha utabiri m³/s ${peak} tarehe ${day}`,
         wflowLine: (q, peak, day) => `Modeli ya Wflow: m³/s ${q}; kilele cha utabiri m³/s ${peak} tarehe ${day}`,
-        modelHead: "Mvua kubwa ikinyesha (modeli)",
+        modelHead: "Mifano ya mvua (kwa kulinganisha)",
         modelHelp: "Chagua kiasi cha mvua ya saa 24 kuona kina cha maji kinachotarajiwa (LISFLOOD-FP):",
         modelLine: (km2, b) => `Maji ya kina cha m 0.3 au zaidi: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
         modelSpot: (n, d) => `${n}: hadi <b>m ${d}</b>`,
         modelNote: "Makadirio ya modeli: mifereji haijaingizwa; tumia kama mwongozo.",
         depth: "Kina (m)",
-        lg: { title: "Ufunguo wa ramani", depth: "Kina cha maji (modeli), m", sat: "Maji yaliyoonekana na satelaiti",
+        lg: { title: "Ufunguo wa ramani", depth: "Kina cha maji (utabiri / modeli), m", sat: "Maji yaliyoonekana na satelaiti",
               whatif: "Eneo la maji (\"Je, maji yakipanda?\")", rain: "Mvua ya saa 24 (mm)", gauge: "Kipimo cha mto",
               facility: "Shule / kituo cha afya (nyekundu = kitafurika)", catchment: "Mpaka wa bonde" },
         whatifHead: "Je, maji yakipanda?",
@@ -128,19 +140,24 @@
         title: "Flood map: Dar es Salaam and neighbouring areas",
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
+        fcHead: "Flood forecast (rain so far + forecast)", dashLink: "Open the statistics dashboard →",
+        fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
+        fcSkip: (mm, t) => `No flood-producing rain: the wettest 24 hours is ${mm} mm (the model runs from ${t} mm).`,
+        fcSpot: (n, d, w) => `${n}: up to <b>${d} m</b>` + (w ? `, peak ${w}` : ""),
+        fcNote: (w) => `LISFLOOD-FP over the whole region, run every 6 hours on Open-Meteo rain. Updated ${w}.`,
         gaugeHead: "River gauges (model estimates)",
         gaugeNote: "Modelled river flow from GloFAS and our own Wflow model, not a physical gauge reading.",
         gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
         trends: { rising: "rising", falling: "falling", constant: "steady" },
         gaugeLine: (q, tr, peak, day) => `${q} m³/s (${tr}); forecast peak ${peak} m³/s on ${day}`,
         wflowLine: (q, peak, day) => `Wflow model: ${q} m³/s; forecast peak ${peak} m³/s on ${day}`,
-        modelHead: "Heavy rain scenarios (model)",
+        modelHead: "Rain scenarios (for reference)",
         modelHelp: "Pick a 24-hour rainfall total to see the expected water depth (LISFLOOD-FP):",
         modelLine: (km2, b) => `Water 0.3 m deep or more: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
         modelSpot: (n, d) => `${n}: up to <b>${d} m</b>`,
         modelNote: "Model estimate: drains are not included; use as guidance.",
         depth: "Depth (m)",
-        lg: { title: "Map key", depth: "Water depth (model), m", sat: "Water seen by satellite",
+        lg: { title: "Map key", depth: "Water depth (forecast / model), m", sat: "Water seen by satellite",
               whatif: "Flooded area (\"What if\" slider)", rain: "24 h rainfall (mm)", gauge: "River gauge",
               facility: "School / clinic (red = would flood)", catchment: "Catchment boundary" },
         whatifHead: "What if the river rises?",
@@ -168,7 +185,7 @@
     let forecast = null, flood = null, floodError = false, forecastError = false;
     let model = null, modelPick = 0, modelLayer = null;
     let gauges = null, library = null, stageLayer = null, facilityLayer = null;
-    let map = null;
+    let map = null, fcast = null;
     const depthColour = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"];
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
     const cfg = window.FIMAN_CONFIG;
@@ -206,6 +223,7 @@
       renderStage();
       renderGauges();
       renderModel();
+      renderForecast();
       if (map) renderLegend();
     }
 
@@ -257,7 +275,7 @@
         row(`<span class="dot" style="background:#eb5757;width:7px;height:7px"></span>`, t.facility) + `</details>`;
     }
     const layerControl = map ? L.control.layers(null, null, { position: "topright", collapsed: true }).addTo(map) : null;
-    const layerNames = { sat: ["Satelaiti", "Satellite"], model: ["Kina (modeli)", "Model depth"],
+    const layerNames = { forecast: ["Utabiri wa mafuriko", "Flood forecast"], sat: ["Satelaiti", "Satellite"], model: ["Mifano ya mvua", "Rain scenarios"],
       whatif: ["Je, maji yakipanda?", "What if"], rain: ["Mvua", "Rainfall"], gauges: ["Vipimo vya mto", "River gauges"] };
     const groups = map ? { model: L.layerGroup(), whatif: L.layerGroup(), rain: L.layerGroup(), gauges: L.layerGroup() } : {};
     function overlay(layer, key) {
@@ -294,6 +312,33 @@
       overlay(L.geoJSON(geo, { style: { color: SAT_COLOUR, weight: 1, fillColor: SAT_COLOUR, fillOpacity: 0.45 } }), "sat");
     }).catch((err) => { console.error(err); render(); });
 
+    // Rain-driven flood forecast for the whole region (main flood layer).
+    const dt = (iso) => new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
+      { timeZone: "Africa/Dar_es_Salaam", weekday: "short", hour: "2-digit", minute: "2-digit" });
+    function renderForecast() {
+      if (!fcast) return;
+      const t = T[lang], d = fcast.decision || {};
+      $("fcBox").hidden = false;
+      $("fcLine").innerHTML = fcast.ran
+        ? t.fcRan(fcast.flooded_km2[">=0.3m"], fcast.buildings ? fcast.buildings[">=0.3m"] : null,
+                  esc(dt(fcast.window_start_utc)), esc(dt(fcast.window_end_utc)))
+        : t.fcSkip(d.max_24h_mm, d.trigger_mm);
+      $("fcSpots").innerHTML = (fcast.hotspots || []).filter((h) => h.max_depth_m >= 0.3).slice(0, 6)
+        .map((h) => `<li>${t.fcSpot(esc(h.name), h.max_depth_m, h.peak_time_utc ? esc(dt(h.peak_time_utc)) : "")}</li>`).join("");
+      $("fcNote").textContent = t.fcNote(new Date(fcast.generated_at).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
+        { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium", timeStyle: "short" }));
+    }
+    getJson("data/flood_forecast/summary.json").then(async (data) => {
+      fcast = data;
+      renderForecast();
+      if (!map || !fcast.ran || !fcast.file) return;
+      const geo = await getJson(`data/flood_forecast/${fcast.file}`);
+      overlay(L.geoJSON(geo, { style: (f) => ({ stroke: false, fillOpacity: 0.65,
+        fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) })
+        .bindTooltip((l) => `${T[lang].depth}: ${l.feature.properties.min_m}` +
+          (l.feature.properties.max_m ? `–${l.feature.properties.max_m}` : "+")), "forecast");
+    }).catch((err) => console.error("flood forecast unavailable", err));
+
     // LISFLOOD-FP storm scenarios.
     function renderModel() {
       if (!model) return;
@@ -322,7 +367,8 @@
       model = data;
       if (!model.scenarios || !model.scenarios.length) return;
       $("modelBox").hidden = false;
-      return showModel(Math.min(1, model.scenarios.length - 1));
+      modelPick = Math.min(1, model.scenarios.length - 1);
+      renderModel();
     }).catch((err) => console.error("model unavailable", err));
 
     // River gauges (GloFAS virtual gauges, NC FIMAN-style levels).

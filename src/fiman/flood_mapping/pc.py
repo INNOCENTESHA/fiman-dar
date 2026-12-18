@@ -139,12 +139,16 @@ def polygons(mask: np.ndarray, affine, crs: str, simplify_m: float) -> dict:
 
     to_wgs84 = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
     feats = []
+    from fiman.smooth import smooth_polygon
+
+    cell = abs(affine.a)
     for geom, _ in features.shapes(mask.astype("uint8"), mask=mask, transform=affine):
-        poly = shape(geom).simplify(simplify_m, preserve_topology=True)
+        raw = shape(geom)
+        poly = smooth_polygon(raw, cell, simplify=min(simplify_m, cell * 0.5))
         if poly.is_empty:
             continue
         g = transform(to_wgs84, poly)
-        feats.append({"type": "Feature", "properties": {"area_m2": round(poly.area)},
+        feats.append({"type": "Feature", "properties": {"area_m2": round(raw.area)},
                       "geometry": json.loads(json.dumps(mapping(g)))})
     return {"type": "FeatureCollection", "features": feats}
 

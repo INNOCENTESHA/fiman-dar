@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIMAN Dar es Salaam: Dashibodi</title>
+  <style>
+    .viz-root {
+      color-scheme: light;
+      --surface-1: #ffffff; --page: #f4f6f8; --text-primary: #191919; --text-secondary: #666666;
+      --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+      --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+      --seq-light: #9dc8f7; --seq: #257de0; --seq-dark: #0f4a96;
+      --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:where(:not([data-theme="light"])) .viz-root {
+        color-scheme: dark;
+        --surface-1: #191919; --page: #0b0b0b; --text-primary: #efefef; --text-secondary: #9c9c9c;
+        --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+        --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+        --seq-light: #1757ac; --seq: #338ced; --seq-dark: #84b9f3;
+      }
+    }
+    html, body { margin: 0; }
+    body.viz-root { background: var(--page); color: var(--text-primary);
+                    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 20px;
+             background: var(--surface-1); border-bottom: 1px solid var(--border); }
+    header h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+    header a, header button { font-size: 13px; color: var(--series-1); background: none; border: 1px solid var(--border);
+                              border-radius: 6px; padding: 5px 10px; text-decoration: none; cursor: pointer; }
+    main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
+           grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+    .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .wide { grid-column: 1 / -1; }
+    h2 { font-size: 14px; margin: 0 0 2px; }
+    .sub { color: var(--text-secondary); font-size: 12px; margin: 0 0 10px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .tile .k { color: var(--text-secondary); font-size: 12px; }
+    .tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; }
+    .tile .n { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+    .status { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+    .status i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    svg { display: block; width: 100%; height: auto; overflow: visible; }
+    svg text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; }
+    .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px;
+                           background: var(--c); vertical-align: middle; margin-right: 6px; }
+    .tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+           border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px;
+           box-shadow: 0 2px 10px rgba(0,0,0,.15); display: none; z-index: 10; white-space: nowrap; }
+    .tip b { font-weight: 650; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--grid); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    details { margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+    details summary { cursor: pointer; }
+    .muted { color: var(--text-secondary); font-size: 12px; }
+    .empty { color: var(--text-secondary); font-size: 13px; padding: 20px 0; }
+  </style>
+</head>
+<body class="viz-root">
+  <header>
+    <h1 data-t="title"></h1>
+    <a href="index.html" data-t="toMap"></a>
+    <button id="lang"></button>
+  </header>
+  <main>
+    <section class="tiles wide" id="tiles"></section>
+    <section class="card wide">
+      <h2 data-t="rainHead"></h2>
+      <p class="sub" data-t="rainSub"></p>
+      <div class="legend" id="rainLegend"></div>
+      <div id="rainChart"></div>
+      <details><summary data-t="table"></summary><div id="rainTable"></div></details>
+    </section>
+    <section class="card">
+      <h2 data-t="areaHead"></h2>
+      <p class="sub" data-t="areaSub"></p>
+      <div id="areaChart"></div>
+      <details><summary data-t="table"></summary><div id="areaTable"></div></details>
+    </section>
+    <section class="card">
+      <h2 data-t="bldHead"></h2>
+      <p class="sub" data-t="bldSub"></p>
+      <div id="bldChart"></div>
+    </section>
+    <section class="card">
+      <h2 data-t="spotHead"></h2>
+      <p class="sub" data-t="spotSub"></p>
+      <div id="spotChart"></div>
+      <details><summary data-t="table"></summary><div id="spotTable"></div></details>
+    </section>
+    <section class="card">
+      <h2 data-t="distHead"></h2>
+      <p class="sub" data-t="distSub"></p>
+      <div id="distTable"></div>
+    </section>
+    <section class="card wide">
+      <h2 data-t="gaugeHead"></h2>
+      <p class="sub" data-t="gaugeSub"></p>
+      <div id="gaugeTable"></div>
+    </section>
+    <p class="muted wide" id="caveat"></p>
+  </main>
+  <div class="tip" id="tip"></div>
+  <script>
+    const T = {
+      sw: {
+        title: "Dashibodi ya mafuriko: Dar es Salaam na maeneo jirani", toMap: "Ramani", other: "English",
+        table: "Onyesha jedwali",
+        rainHead: "Mvua kwa saa (wastani wa eneo lote)", rainSub: "Siku 2 zilizopita na siku 3 zijazo, kwa kila modeli ya hali ya hewa (Open-Meteo). Mstari wa wima = sasa.",
+        areaHead: "Eneo lenye maji ya kina cha m 0.3 au zaidi", areaSub: "Kila saa 6, modeli ya LISFLOOD-FP (km²)",
+        bldHead: "Majengo yenye maji ya m 0.3 au zaidi", bldSub: "Kila saa 6 (majengo ya Overture Maps)",
+        spotHead: "Maeneo hatari: kina cha juu kinachotarajiwa", spotSub: "Ndani ya m 250 kutoka kila eneo (m), na saa ya kilele",
+        distHead: "Wilaya", distSub: "Majengo yenye maji ya m 0.3+ na m 1+ katika kipindi chote",
+        gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
+        tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
+        tBld: "Majengo yenye maji m 0.3+", tRun: "Modeli ya mafuriko", ran: "Imeendeshwa", skipped: "Haikuhitajika",
+        skipNote: (t) => `Mvua haijafika mm ${t} kwa saa 24 popote`, updated: "Imesasishwa",
+        hour: "Saa", mm: "mm/saa", km2: "km²", bld: "majengo", depth: "Kina (m)", peak: "Kilele",
+        district: "Wilaya", b03: "m 0.3+", b1: "m 1+", river: "Kituo", now: "Sasa", fpeak: "Kilele cha utabiri",
+        level: "Hali", noData: "Hakuna data bado.", noFlood: "Hakuna mafuriko yanayotarajiwa katika kipindi hiki.",
+        models: { ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", icon_seamless: "ICON" },
+        levels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Madogo", moderate: "Wastani", major: "Makubwa" },
+      },
+      en: {
+        title: "Flood dashboard: Dar es Salaam and neighbouring areas", toMap: "Map", other: "Kiswahili",
+        table: "Show table",
+        rainHead: "Hourly rain (average over the region)", rainSub: "Last 2 days and next 3 days, per weather model (Open-Meteo). Vertical line = now.",
+        areaHead: "Area under 0.3 m of water or more", areaSub: "Every 6 hours, LISFLOOD-FP model (km²)",
+        bldHead: "Buildings in 0.3 m of water or more", bldSub: "Every 6 hours (Overture Maps buildings)",
+        spotHead: "Hotspots: highest expected depth", spotSub: "Within 250 m of each site (m), with time of peak",
+        distHead: "Districts", distSub: "Buildings in 0.3 m+ and 1 m+ of water over the whole period",
+        gaugeHead: "Rivers", gaugeSub: "Current flow and forecast peak (m³/s): GloFAS and our Wflow model",
+        tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
+        tBld: "Buildings in 0.3 m+", tRun: "Flood model", ran: "Ran", skipped: "Not needed",
+        skipNote: (t) => `No place reached ${t} mm in 24 hours`, updated: "Updated",
+        hour: "Time", mm: "mm/h", km2: "km²", bld: "buildings", depth: "Depth (m)", peak: "Peak",
+        district: "District", b03: "0.3 m+", b1: "1 m+", river: "Site", now: "Now", fpeak: "Forecast peak",
+        level: "Status", noData: "No data yet.", noFlood: "No flooding expected in this period.",
+        models: { ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", icon_seamless: "ICON" },
+        levels: { normal: "Normal", monitor: "Monitor", minor: "Minor", moderate: "Moderate", major: "Major" },
+      },
+    };
+    let lang = localStorage.getItem("fimanLang") || "sw";
+    const $ = (id) => document.getElementById(id);
+    const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const getJson = (u) => fetch(u, { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
+    const tz = { timeZone: "Africa/Dar_es_Salaam" };
+    const when = (iso, opts) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z")
+      .toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB", { ...tz, ...opts });
+    const short = (iso) => when(iso, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    const nf = (x, d = 0) => x == null ? "–" : Number(x).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
+      { maximumFractionDigits: d, minimumFractionDigits: d });
+    const SERIES = ["--series-1", "--series-2", "--series-3"];
+    const LEVEL_COLOUR = { normal: "--good", monitor: "--series-1", minor: "--warning", moderate: "--serious", major: "--critical" };
+
+    // ---------- tooltip
+    const tip = $("tip");
+    function showTip(ev, rows) {
+      tip.replaceChildren();
+      rows.forEach(([v, l], i) => {
+        const line = document.createElement("div");
+        const b = document.createElement("b"); b.textContent = v;
+        line.append(b, document.createTextNode(l ? " " + l : ""));
+        if (i === 0 && rows.length > 1) line.style.marginBottom = "2px";
+        tip.append(line);
+      });
+      tip.style.display = "block";
+      const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8);
+      tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px";
+    }
+    const hideTip = () => { tip.style.display = "none"; };
+
+    // ---------- line / area chart (one y axis), crosshair tooltip
+    function lineChart(el, xs, series, opts) {
+      const W = Math.max(300, el.clientWidth || 760), H = opts.h || 220, m = { l: 48, r: 12, t: 8, b: 26 };
+      const iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const ymax = Math.max(opts.minMax || 1, ...series.flatMap((s) => s.values)) * 1.08;
+      const x = (i) => m.l + (xs.length < 2 ? iw / 2 : (i / (xs.length - 1)) * iw);
+      const y = (v) => m.t + ih - (v / ymax) * ih;
+      const ticks = niceTicks(ymax, 4);
+      let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}">`;
+      ticks.forEach((t) => {
+        svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/>` +
+          `<text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${nf(t, t < 10 && t % 1 ? 1 : 0)}</text>`;
+      });
+      svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+      // one label per local day, where the day starts
+      let prev = null, lastX = -1e9;
+      const labelW = W < 500 ? 78 : 90;
+      xs.forEach((d, i) => {
+        const day = when(d, { dateStyle: "short" });
+        if (day !== prev && i > 0 && x(i) - lastX >= labelW && x(i) + labelW - 20 <= W) {
+          lastX = x(i);
+          svg += `<line x1="${x(i)}" x2="${x(i)}" y1="${m.t + ih}" y2="${m.t + ih + 4}" stroke="var(--axis)"/>` +
+            `<text x="${x(i) + 3}" y="${H - 6}">${esc(opts.xLabel(d))}</text>`;
+        }
+        prev = day;
+      });
+      if (opts.nowIndex != null && opts.nowIndex >= 0 && opts.nowIndex < xs.length) {
+        svg += `<line x1="${x(opts.nowIndex)}" x2="${x(opts.nowIndex)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>` +
+          `<text x="${x(opts.nowIndex) + 4}" y="${m.t + 10}">${esc(T[lang].now)}</text>`;
+      }
+      series.forEach((s) => {
+        const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+        if (opts.area) svg += `<polygon points="${x(0)},${y(0)} ${pts} ${x(s.values.length - 1)},${y(0)}" fill="var(${s.colour})" opacity="0.18"/>`;
+        svg += `<polyline points="${pts}" fill="none" stroke="var(${s.colour})" stroke-width="2" stroke-linejoin="round"/>`;
+      });
+      svg += `<line class="xh" y1="${m.t}" y2="${m.t + ih}" stroke="var(--text-secondary)" stroke-width="1" visibility="hidden"/>`;
+      svg += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
+      el.innerHTML = svg;
+      const root = el.querySelector("svg"), hit = root.querySelector("rect"), xh = root.querySelector(".xh");
+      hit.addEventListener("pointermove", (ev) => {
+        const r = root.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
+        const i = Math.max(0, Math.min(xs.length - 1, Math.round(((px - m.l) / iw) * (xs.length - 1))));
+        xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
+        showTip(ev, [[opts.xLabel(xs[i], true), ""], ...series.map((s) => [nf(s.values[i], opts.digits ?? 1) + " " + opts.unit, s.name || ""])]);
+      });
+      hit.addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); hideTip(); });
+    }
+    function niceTicks(max, n) {
+      const raw = max / n, mag = 10 ** Math.floor(Math.log10(raw || 1)), f = raw / mag;
+      const step = (f > 5 ? 10 : f > 2 ? 5 : f > 1 ? 2 : 1) * mag;
+      const out = []; for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6)); return out;
+    }
+
+    // ---------- horizontal bar chart (hotspots)
+    function barChart(el, rows, opts) {
+      const W = Math.max(300, el.clientWidth || 520), rowH = 24, m = { l: 120, r: 60, t: 4, b: 4 }, H = m.t + m.b + rows.length * rowH;
+      const iw = W - m.l - m.r, vmax = Math.max(0.5, ...rows.map((r) => r.value));
+      let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}">`;
+      rows.forEach((r, i) => {
+        const yy = m.t + i * rowH, w = Math.max(2, (r.value / vmax) * iw);
+        const c = r.value >= 1 ? "--seq-dark" : r.value >= 0.3 ? "--seq" : "--seq-light";
+        svg += `<text x="${m.l - 8}" y="${yy + 16}" text-anchor="end" style="fill:var(--text-primary)">${esc(r.label)}</text>` +
+          `<rect class="bar" data-i="${i}" x="${m.l}" y="${yy + 5}" width="${w}" height="${rowH - 10}" rx="4" fill="var(${c})"/>` +
+          `<text x="${m.l + w + 6}" y="${yy + 16}">${nf(r.value, 2)} m</text>`;
+      });
+      el.innerHTML = svg + "</svg>";
+      el.querySelectorAll(".bar").forEach((b) => {
+        const r = rows[Number(b.dataset.i)];
+        b.addEventListener("pointermove", (ev) => showTip(ev, [[nf(r.value, 2) + " m", r.label], ...(r.peak ? [[T[lang].peak + ":", short(r.peak)]] : [])]));
+        b.addEventListener("pointerleave", hideTip);
+      });
+    }
+    const table = (head, rows, numCols) => `<table><thead><tr>${head.map((h, i) =>
+      `<th class="${numCols.includes(i) ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) =>
+      `<tr>${r.map((c, i) => `<td class="${numCols.includes(i) ? "num" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+    // ---------- render
+    let S = null, G = null, W = null;
+    function render() {
+      const t = T[lang];
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
+      $("lang").textContent = t.other;
+      if (!S) { $("tiles").innerHTML = `<div class="empty">${t.noData}</div>`; renderGauges(); return; }
+      const d = S.decision || {}, ran = S.ran;
+      const statusColour = ran ? "--series-1" : "--good";
+      const tile = (k, v, n) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n || ""}</div></div>`;
+      $("tiles").innerHTML =
+        tile(t.tRain24, `${nf(d.max_24h_mm, 0)} mm`, `${t.tPast} ${nf(d.max_24h_past_mm, 0)} · ${t.tFc} ${nf(d.max_24h_forecast_mm, 0)}`) +
+        tile(t.tArea, ran ? `${nf(S.flooded_km2[">=0.3m"], 1)} km²` : "–", ran ? "" : t.noFlood) +
+        tile(t.tBld, ran && S.buildings ? nf(S.buildings[">=0.3m"]) : "–", "") +
+        tile(t.tRun, `<span class="status"><i style="background:var(${statusColour})"></i>${ran ? t.ran : t.skipped}</span>`,
+          (ran ? "" : t.skipNote(d.trigger_mm) + ". ") + `${t.updated}: ${when(S.generated_at, { dateStyle: "medium", timeStyle: "short" })}`);
+
+      // rain per model (region mean)
+      const times = S.rain.times_utc, models = Object.keys(S.rain.region);
+      const nowIdx = times.findIndex((x) => new Date(x + "Z") > new Date()) - 1;
+      const rs = models.map((mdl, i) => ({ name: t.models[mdl] || mdl, colour: SERIES[i % 3], values: S.rain.region[mdl].mean }));
+      $("rainLegend").innerHTML = rs.map((s) => `<span style="--c:var(${s.colour})">${esc(s.name)}</span>`).join("");
+      lineChart($("rainChart"), times, rs, { label: t.rainHead, unit: t.mm, xLabel: (x, full) => full ? short(x) : when(x, { weekday: "short", day: "numeric" }),
+        nowIndex: nowIdx, minMax: 1, digits: 1 });
+      const daily = {};
+      times.forEach((x, i) => { const k = when(x, { dateStyle: "medium" }); daily[k] = daily[k] || models.map(() => 0); models.forEach((mdl, j) => { daily[k][j] += S.rain.region[mdl].mean[i]; }); });
+      $("rainTable").innerHTML = table([t.hour, ...rs.map((s) => s.name + " (mm)")],
+        Object.entries(daily).map(([k, v]) => [esc(k), ...v.map((x) => nf(x, 1))]), rs.map((_, i) => i + 1));
+
+      // timeline
+      const tl = S.timeline || [], start = new Date(S.window_start_utc + "Z");
+      const tIso = tl.map((p) => new Date(start.getTime() + p.hour * 3600e3).toISOString().slice(0, 16));
+      const nowTl = tIso.findIndex((x) => new Date(x + "Z") > new Date()) - 1;
+      if (tl.length) {
+        lineChart($("areaChart"), tIso, [{ colour: "--series-1", values: tl.map((p) => p.flooded_km2[">=0.3m"] || 0) }],
+          { label: t.areaHead, unit: t.km2, xLabel: (x, full) => full ? short(x) : when(x, { weekday: "short", day: "numeric" }), nowIndex: nowTl, area: true, digits: 1, h: 200 });
+        lineChart($("bldChart"), tIso, [{ colour: "--series-1", values: tl.map((p) => (p.buildings || {})[">=0.3m"] || 0) }],
+          { label: t.bldHead, unit: t.bld, xLabel: (x, full) => full ? short(x) : when(x, { weekday: "short", day: "numeric" }), nowIndex: nowTl, area: true, digits: 0, minMax: 10, h: 200 });
+        $("areaTable").innerHTML = table([t.hour, t.km2, t.bld], tl.map((p, i) => [esc(short(tIso[i])), nf(p.flooded_km2[">=0.3m"], 2), nf((p.buildings || {})[">=0.3m"])]), [1, 2]);
+      } else {
+        $("areaChart").innerHTML = $("bldChart").innerHTML = `<div class="empty">${ran ? t.noData : t.noFlood}</div>`;
+        $("areaTable").innerHTML = "";
+      }
+
+      // hotspots
+      const spots = (S.hotspots || []).filter((h) => h.max_depth_m != null).slice(0, 12);
+      if (spots.length) {
+        barChart($("spotChart"), spots.map((h) => ({ label: h.name, value: h.max_depth_m, peak: h.peak_time_utc })), { label: t.spotHead });
+        $("spotTable").innerHTML = table([t.river, t.depth, t.peak], spots.map((h) => [esc(h.name), nf(h.max_depth_m, 2), h.peak_time_utc ? esc(short(h.peak_time_utc)) : "–"]), [1]);
+      } else { $("spotChart").innerHTML = `<div class="empty">${ran ? t.noData : t.noFlood}</div>`; $("spotTable").innerHTML = ""; }
+
+      // districts
+      const ds = S.districts || [];
+      $("distTable").innerHTML = ds.length
+        ? table([t.district, t.b03, t.b1], ds.map((r) => [esc(r.name), nf(r.buildings), nf(r.buildings_1m)]), [1, 2])
+        : `<div class="empty">${ran ? t.noData : t.noFlood}</div>`;
+      $("caveat").textContent = S.caveat || "";
+      renderGauges();
+    }
+    function renderGauges() {
+      const t = T[lang];
+      if (!G) { $("gaugeTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
+      const lv = (l) => l ? `<span class="status"><i style="background:var(${LEVEL_COLOUR[l]})"></i>${t.levels[l]}</span>` : "–";
+      $("gaugeTable").innerHTML = table(["", "GloFAS", t.fpeak, t.level, "Wflow", t.fpeak, t.level],
+        G.gauges.map((g) => {
+          const w = W && W.gauges.find((x) => x.id === g.id);
+          return [esc(g.name), nf(g.discharge, 1), `${nf(g.forecast_peak, 1)} <span class="muted">${esc(g.forecast_peak_day || "")}</span>`, lv(g.level),
+            w ? nf(w.discharge, 1) : "–", w ? `${nf(w.forecast_peak, 1)} <span class="muted">${esc(w.forecast_peak_day || "")}</span>` : "–",
+            w ? lv(w.forecast_level || w.level) : "–"];
+        }), [1, 4]);
+    }
+    $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; localStorage.setItem("fimanLang", lang); render(); };
+    render();
+    let resizeTimer = null;
+    addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+    getJson("data/flood_forecast/summary.json").then((d) => { S = d; render(); }).catch(() => render());
+    getJson("data/gauges.json").then((d) => { G = d; render(); }).catch(() => {});
+    getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});
+  </script>
+</body>
+</html>

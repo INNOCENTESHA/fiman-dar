@@ -1,0 +1,140 @@
+# Rain-driven flood forecast for the whole region: every 6 hours, fetch the rain of the last
+# 2 days and the next 3 days (Open-Meteo), and when it is heavy enough to flood, run
+# LISFLOOD-FP over the region in tiles side by side. Results go to the Actions cache for the
+# "Public map" workflow, which shows them on the map and the dashboard.
+name: Flood forecast
+on:
+  schedule:
+    - cron: "40 */6 * * *"
+  push:
+    branches: [main]
+    paths: ["src/fiman/models/forecast_flood.py", ".github/workflows/flood-forecast.yml"]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run the flood model even if no heavy rain is expected"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: flood-forecast
+  cancel-in-progress: false
+jobs:
+  rain:
+    runs-on: ubuntu-latest
+    outputs:
+      run_model: ${{ steps.decide.outputs.run_model }}
+      tiles: ${{ steps.decide.outputs.tiles }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Rain so far and forecast (Open-Meteo)
+        id: decide
+        env:
+          FORCE: ${{ github.event.inputs.force == 'true' || github.event_name == 'push' }}
+        run: |
+          args=""
+          if [ "$FORCE" = "true" ]; then args="--force"; fi
+          python -m fiman.models.forecast_flood rain --out rain.json $args | tee decision.json
+          echo "run_model=$(python -c 'import json; print(str(json.load(open("decision.json"))["run_model"]).lower())')" >> "$GITHUB_OUTPUT"
+          echo "tiles=$(python -m fiman.models.forecast_flood tiles)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rain
+          path: rain.json
+          retention-days: 3
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake > /dev/null
+        if: steps.decide.outputs.run_model == 'true'
+      - name: Restore LISFLOOD-FP build
+        if: steps.decide.outputs.run_model == 'true'
+        id: bin
+        uses: actions/cache@v4
+        with:
+          path: ~/lisflood-bin
+          key: lisflood-8.2-${{ runner.os }}-${{ runner.arch }}-v1
+      - name: Build LISFLOOD-FP from source (Zenodo, checksum checked)
+        if: steps.decide.outputs.run_model == 'true' && steps.bin.outputs.cache-hit != 'true'
+        run: |
+          wget -q "https://zenodo.org/records/13121102/files/LISFLOOD-FP-v8.2.zip?download=1" -O lf.zip
+          echo "a0a607cf68078b56a9c50c7013cafa95  lf.zip" | md5sum -c -
+          unzip -q lf.zip -d lfsrc
+          cmake -S lfsrc/LISFLOOD-FP -B lfsrc/build -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build lfsrc/build -j4 --target lisflood > /dev/null
+          mkdir -p ~/lisflood-bin && cp lfsrc/build/lisflood ~/lisflood-bin/
+
+  tile:
+    needs: rain
+    if: needs.rain.outputs.run_model == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        tile: ${{ fromJSON(needs.rain.outputs.tiles) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev > /dev/null
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/lisflood-bin
+          key: lisflood-8.2-${{ runner.os }}-${{ runner.arch }}-v1
+          fail-on-cache-miss: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[open-data]"
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain
+      - name: Flood model, tile ${{ matrix.tile }}
+        env:
+          OMP_NUM_THREADS: 4
+        run: python -m fiman.models.forecast_flood tile --rain rain.json --tile ${{ matrix.tile }} --bin ~/lisflood-bin/lisflood --out tiles --max-minutes 150
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tile-${{ matrix.tile }}
+          path: tiles
+          retention-days: 3
+
+  publish:
+    needs: [rain, tile]
+    if: always() && needs.rain.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[open-data]"
+      - uses: actions/download-artifact@v4
+        with:
+          name: rain
+      - uses: actions/download-artifact@v4
+        if: needs.rain.outputs.run_model == 'true'
+        continue-on-error: true
+        with:
+          pattern: tile-*
+          path: tiles
+          merge-multiple: true
+      - name: Combine tiles
+        run: |
+          python -m fiman.models.forecast_flood merge --rain rain.json --dir tiles --out web/data/flood_forecast
+          du -sh web/data/flood_forecast; ls -la web/data/flood_forecast
+      - name: Save for the public map
+        uses: actions/cache/save@v4
+        with:
+          path: web/data/flood_forecast
+          key: flood-forecast-${{ github.run_id }}
+      - name: Refresh the public map
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=main

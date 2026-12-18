@@ -104,7 +104,7 @@ def load_inputs(cfg: dict):
 
         ds = odc.stac.load(pc.latest_set(items), bands=["map"], crs=lc["crs"], resolution=lc["resolution_m"],
                            bbox=lc["domain"], resampling="mode")
-        wc = ds["map"].isel(time=0).values
+        wc = ds["map"].max("time").values  # tiles may land in separate time slices
         wc = wc[: dem.shape[0], : dem.shape[1]]
     return dem, affine, wc
 
@@ -117,8 +117,11 @@ def depth_polygons(cls_grid: np.ndarray, affine, crs: str, classes: list[float],
 
     to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
     feats = []
+    from fiman.smooth import smooth_polygon
+
+    cell = abs(affine.a)
     for geom, val in features.shapes(cls_grid, mask=cls_grid > 0, transform=affine):
-        poly = shape(geom).simplify(simplify_m, preserve_topology=True)
+        poly = smooth_polygon(shape(geom), cell, simplify=min(simplify_m, cell * 0.5))
         if poly.is_empty:
             continue
         i = int(val)

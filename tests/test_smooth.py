@@ -1,7 +1,9 @@
 import numpy as np
-from shapely.geometry import box
+import pytest
 
-from fiman.smooth import smooth_polygon
+box = pytest.importorskip("shapely.geometry").box
+
+from fiman.smooth import smooth_polygon  # noqa: E402
 
 
 def test_smoothing_rounds_a_staircase_and_keeps_its_area():

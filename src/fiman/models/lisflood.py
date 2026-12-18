@@ -117,8 +117,11 @@ def depth_polygons(cls_grid: np.ndarray, affine, crs: str, classes: list[float],
 
     to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform
     feats = []
+    from fiman.smooth import smooth_polygon
+
+    cell = abs(affine.a)
     for geom, val in features.shapes(cls_grid, mask=cls_grid > 0, transform=affine):
-        poly = shape(geom).simplify(simplify_m, preserve_topology=True)
+        poly = smooth_polygon(shape(geom), cell, simplify=min(simplify_m, cell * 0.5))
         if poly.is_empty:
             continue
         i = int(val)

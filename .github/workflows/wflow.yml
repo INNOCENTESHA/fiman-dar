@@ -4,7 +4,7 @@
 name: Wflow river model
 on:
   push:
-    branches: [main, flood-models]  # TEMP: branch trigger for testing
+    branches: [main]
     paths: ["src/fiman/models/wflow.py", "config/models.yaml", ".github/workflows/wflow.yml"]
   schedule:
     - cron: "0 4 * * *"

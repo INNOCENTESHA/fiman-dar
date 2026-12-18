@@ -5,7 +5,7 @@
 name: Flood model
 on:
   push:
-    branches: [main, flood-models]  # TEMP: branch trigger for testing
+    branches: [main]
     paths: ["src/fiman/models/lisflood.py", "src/fiman/flood_mapping/pc.py", "config/models.yaml",
             ".github/workflows/flood-model.yml"]
   schedule:

@@ -36,6 +36,19 @@ jobs:
       - name: River gauges
         continue-on-error: true
         run: python -m fiman.gauges --out web/data/gauges.json > /dev/null
+      # Catchment outlines and response, rebuilt only when the method or its settings change.
+      - name: Restore catchments
+        id: catchments
+        uses: actions/cache@v4
+        with:
+          path: web/data/catchments
+          key: catchments-${{ hashFiles('src/fiman/catchments/build.py', 'src/fiman/catchments/hydrology.py', 'config/catchments.yaml') }}
+      - name: Outline catchments and work out their response
+        if: steps.catchments.outputs.cache-hit != 'true'
+        run: python -m fiman.catchments.build
+      - name: Flow forecast per catchment
+        continue-on-error: true
+        run: python -m fiman.catchments.forecast
       # "What if" inundation library, built by the "Inundation library" workflow. The newest
       # complete build for the current code wins; otherwise extents-only; otherwise any older one.
       - name: Restore inundation library

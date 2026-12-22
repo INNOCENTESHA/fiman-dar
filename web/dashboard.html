@@ -103,6 +103,11 @@
       <p class="sub" data-t="gaugeSub"></p>
       <div id="gaugeTable"></div>
     </section>
+    <section class="card wide">
+      <h2 data-t="catHead"></h2>
+      <p class="sub" data-t="catSub"></p>
+      <div id="catTable" style="overflow-x:auto"></div>
+    </section>
     <p class="muted wide" id="caveat"></p>
   </main>
   <div class="tip" id="tip"></div>
@@ -117,6 +122,9 @@
         spotHead: "Maeneo hatari: kina cha juu kinachotarajiwa", spotSub: "Ndani ya m 250 kutoka kila eneo (m), na saa ya kilele",
         distHead: "Wilaya", distSub: "Majengo yenye maji ya m 0.3+ na m 1+ katika kipindi chote",
         gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
+        catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: bado hayajalinganishwa na vipimo vya mito.",
+        cat: "Bonde", ground: "Udongo", lag: "Muda wa kilele baada ya mvua (saa)", cpeak: "Kilele cha utabiri (m³/s)", need: "Mvua ya saa 6 kufikia Tahadhari (mm)",
+        grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hatari kubwa" },
         tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
         tBld: "Majengo yenye maji m 0.3+", tRun: "Modeli ya mafuriko", ran: "Imeendeshwa", skipped: "Haikuhitajika",
         skipNote: (t) => `Mvua haijafika mm ${t} kwa saa 24 popote`, updated: "Imesasishwa",
@@ -135,6 +143,9 @@
         spotHead: "Hotspots: highest expected depth", spotSub: "Within 250 m of each site (m), with time of peak",
         distHead: "Districts", distSub: "Buildings in 0.3 m+ and 1 m+ of water over the whole period",
         gaugeHead: "Rivers", gaugeSub: "Current flow and forecast peak (m³/s): GloFAS and our Wflow model",
+        catHead: "Catchments: how each one responds to rain", catSub: "Soil wetness comes from the rain of the previous 5 days. First estimates: not yet checked against river measurements.",
+        cat: "Catchment", ground: "Soil", lag: "Lag from rain to peak (h)", cpeak: "Forecast peak (m³/s)", need: "6-hour rain to reach Watch (mm)",
+        grounds: { dry: "Dry", normal: "Normal", wet: "Wet" }, alerts: { none: "Normal", watch: "Watch", warning: "Warning", evacuate: "Extreme" },
         tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
         tBld: "Buildings in 0.3 m+", tRun: "Flood model", ran: "Ran", skipped: "Not needed",
         skipNote: (t) => `No place reached ${t} mm in 24 hours`, updated: "Updated",
@@ -253,9 +264,22 @@
       `<tr>${r.map((c, i) => `<td class="${numCols.includes(i) ? "num" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
     // ---------- render
-    let S = null, G = null, W = null;
+    let S = null, G = null, W = null, C = null, CF = null;
+    const ALERT_COLOUR = { none: "--good", watch: "--warning", warning: "--serious", evacuate: "--critical" };
+    function renderCatchments() {
+      const t = T[lang];
+      if (!C) { $("catTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
+      $("catTable").innerHTML = table([t.cat, "km²", t.lag, t.ground, t.need, t.cpeak, t.peak, t.level], C.catchments.map((c) => {
+        const f = CF && CF.catchments.find((x) => x.id === c.id), lv = (f && f.level) || "none";
+        return [esc(c.name), nf(c.area_km2), nf(c.lag_h, 1),
+          f ? `${t.grounds[f.ground]} <span class="muted">${nf(f.rain_5day_before_mm)} mm</span>` : "–",
+          f ? nf(f.thresholds_now_mm.watch["6"]) : "–", f ? nf(f.peak_m3s) : "–", f && f.peak_m3s >= 1 ? esc(short(f.peak_time_utc)) : "–",
+          f ? `<span class="status"><i style="background:var(${ALERT_COLOUR[lv]})"></i>${t.alerts[lv]}</span>` : "–"];
+      }), [1, 2, 4, 5]);
+    }
     function render() {
       const t = T[lang];
+      renderCatchments();
       document.documentElement.lang = lang;
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
@@ -330,6 +354,8 @@
     addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
     getJson("data/flood_forecast/summary.json").then((d) => { S = d; render(); }).catch(() => render());
     getJson("data/gauges.json").then((d) => { G = d; render(); }).catch(() => {});
+    getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); }).catch(() => {});
+    getJson("data/catchments/forecast.json").then((d) => { CF = d; renderCatchments(); }).catch(() => {});
     getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});
   </script>
 </body>

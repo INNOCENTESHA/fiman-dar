@@ -25,7 +25,7 @@ function show(res) {
       `peak ${c.peak_m3s.toFixed(1)} at ${c.peak_time_utc} UTC (${c.model}), level ${c.level || "none"}`);
   }
 }
-const events = { "Live": null, "April 2024 floods": Date.UTC(2024, 3, 23, 18), "Cyclone Hidaya": Date.UTC(2024, 4, 4, 15) };
+const events = { "Live": null, "April 2024 floods": Date.UTC(2024, 3, 23, 18), "Cyclone Hidaya": Date.UTC(2024, 4, 4, 9) };
 for (const [name, past] of Object.entries(events)) {
   try {
     const { r, cors } = await get(`${name} rain`, L.rainUrl(catchments, past));

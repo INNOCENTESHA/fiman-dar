@@ -38,7 +38,8 @@ def both(c, rain):
     times = [start + dt.timedelta(hours=h) for h in range(rain["a"].shape[1])]
     py = forecast.assess(c, [t.isoformat() for t in times], rain, NOW)
     ms = lambda t: t.replace(tzinfo=dt.timezone.utc).timestamp() * 1000  # noqa: E731
-    arg = {"c": c, "times": [ms(t) for t in times], "rain": {m: r.tolist() for m, r in rain.items()}, "now": ms(NOW)}
+    arg = {"c": c, "times": [ms(t) for t in times], "rain": {m: r.tolist() for m, r in rain.items()},
+           "now": ms(NOW)}
     out = subprocess.run(["node", "-e", RUN, str(LIVE)], input=json.dumps(arg), capture_output=True,
                          text=True, check=True)
     return py, json.loads(out.stdout)

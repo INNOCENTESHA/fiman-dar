@@ -118,11 +118,12 @@
   }
 
   // What is happening: a flood level reached now, one expected, rain now, or nothing.
-  function event(list) {
+  // seen: ids of catchments where the satellite picture shows rain.
+  function event(list, seen = []) {
     const rank = (lv) => LEVELS.indexOf(lv) + 1;
     const worst = (key) => list.filter((r) => r[key]).sort((a, b) => rank(b[key]) - rank(a[key]) || b.peak_m3s - a.peak_m3s);
     const now = worst("level_now"), soon = worst("level");
-    const wet = list.filter((r) => r.last_hour_mm >= RAINING_MM_H).sort((a, b) => b.last_hour_mm - a.last_hour_mm);
+    const wet = list.filter((r) => r.last_hour_mm >= RAINING_MM_H || seen.includes(r.id)).sort((a, b) => b.last_hour_mm - a.last_hour_mm);
     if (now.length) return { kind: "flood", level: now[0].level_now, places: now, raining: wet };
     if (soon.length) return { kind: "coming", level: soon[0].level, places: soon, raining: wet };
     if (wet.length) return { kind: "rain", level: null, places: wet, raining: wet };
@@ -164,5 +165,39 @@
     return { ...res, past: !!past, fetched_at: Date.now() };
   }
 
-  return { STEP_H, LEVELS, wetness, hydrograph, assess, event, rainUrl, parse, run };
+  // Rain rate seen by the Meteosat weather satellite (EUMETSAT H SAF H63), a new picture every 15 minutes.
+  const SAT = "https://view.eumetsat.int/geoserver/", SAT_LAYER = "msg_iodc:h63";
+  const SAT_FIRST = Date.UTC(2022, 11, 9, 8);
+  const SAT_BOX = { w: 38.4, s: -7.6, e: 39.9, n: -6.1, size: 150 };
+  async function satelliteTime() {
+    const r = await fetch(SAT + "msg_iodc/h63/ows?service=WMS&version=1.3.0&request=GetCapabilities", { cache: "no-store" });
+    const m = r.ok && (await r.text()).match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
+    if (!m) throw new Error("no satellite picture time");
+    return Date.parse(m[1]);
+  }
+  // Browser only: the picture with dry (black) cells made clear, and whether it shows rain at a point.
+  async function satellite(past) {
+    if (past && past < SAT_FIRST) throw new Error("no satellite picture that far back");
+    const time = past ? Math.floor(past / 900e3) * 900e3 : await satelliteTime();
+    const b = SAT_BOX, r = await fetch(`${SAT}wms?` + new URLSearchParams({ service: "WMS", version: "1.1.1",
+      request: "GetMap", layers: SAT_LAYER, styles: "", srs: "EPSG:4326", bbox: [b.w, b.s, b.e, b.n].join(","),
+      width: b.size, height: b.size, format: "image/png", transparent: "true", time: new Date(time).toISOString() }));
+    if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) throw new Error(`satellite service: ${r.status}`);
+    const bitmap = await createImageBitmap(await r.blob()), canvas = document.createElement("canvas");
+    canvas.width = canvas.height = b.size;
+    const g = canvas.getContext("2d");
+    g.drawImage(bitmap, 0, 0);
+    const px = g.getImageData(0, 0, b.size, b.size);
+    for (let i = 0; i < px.data.length; i += 4) {
+      if (px.data[i] + px.data[i + 1] + px.data[i + 2] < 30) px.data[i + 3] = 0;
+    }
+    g.putImageData(px, 0, 0);
+    const rainAt = (lat, lon) => {
+      const x = Math.floor(((lon - b.w) / (b.e - b.w)) * b.size), y = Math.floor(((b.n - lat) / (b.n - b.s)) * b.size);
+      return x >= 0 && y >= 0 && x < b.size && y < b.size && px.data[(y * b.size + x) * 4 + 3] > 0;
+    };
+    return { time, url: canvas.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
+  }
+
+  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, rainUrl, parse, run };
 });

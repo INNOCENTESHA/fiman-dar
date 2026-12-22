@@ -34,7 +34,7 @@ lives on anyone's personal computer.
 | River flow model for the Ruvu and Dar es Salaam rivers: 4 years of ERA5 weather plus the 10-day forecast, flow at each gauge | Wflow.jl 1.0.4 (Deltares, open source), daily on GitHub Actions, on the public map | ✅ (uncalibrated) |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
 
-See [docs/architecture.md](docs/architecture.md) for the full design, and [docs/case-studies.md](docs/case-studies.md) for what we borrowed from NC FIMAN and other flood warning systems.
+See [docs/architecture.md](docs/architecture.md) for the full design, and [docs/case-studies.md](docs/case-studies.md) for what we borrowed from NC FIMAN and other flood warning systems. [docs/catchment-response.md](docs/catchment-response.md) explains why each catchment gets its own time of concentration, lag, soil wetness and rainfall thresholds.
 
 ## Flood mapping method
 

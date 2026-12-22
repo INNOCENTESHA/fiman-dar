@@ -1,0 +1,184 @@
+"""Rainfall-runoff equations for ungauged catchments (numpy only, no data access).
+
+Rain -> runoff: SCS curve number, applied to every land/soil class separately, with the curve
+number moved between dry (I), normal (II) and wet (III) by the rain of the previous five days.
+Runoff -> flow: Clark unit hydrograph. The catchment's own time-area curve carries runoff to the
+outlet within the time of concentration, then a linear reservoir represents storage.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+STEP_H = 0.25
+BANDS = 3  # lower, middle, upper third of the catchment by travel time
+# Clark storage R as a fraction of Tc. 0.3 gives the standard SCS unit peak (0.208 A / Tp) for a
+# symmetric catchment; see test_clark_matches_scs_unit_peak.
+STORAGE_RATIO = 0.3
+DRY_MM, NORMAL_MM, WET_MM = 18.0, 44.5, 71.0  # centres of the SCS 5-day growing-season classes
+
+
+# ---------------------------------------------------------------- antecedent soil moisture
+def cn_dry(cn):
+    return 4.2 * cn / (10 - 0.058 * cn)
+
+
+def cn_wet(cn):
+    return 23 * cn / (10 + 0.13 * cn)
+
+
+def wetness(rain_5day_mm: float) -> float:
+    """-1 (dry, condition I) .. 0 (normal, II) .. +1 (wet, III) from the previous 5 days' rain."""
+    return float(np.interp(rain_5day_mm, [DRY_MM, NORMAL_MM, WET_MM], [-1.0, 0.0, 1.0]))
+
+
+def cn_for(cn2, wet: float):
+    """Curve number between conditions I, II and III, so the response has no sudden jumps."""
+    cn2 = np.asarray(cn2, dtype=float)
+    if wet < 0:
+        return cn2 + (-wet) * (cn_dry(cn2) - cn2)
+    return cn2 + wet * (cn_wet(cn2) - cn2)
+
+
+def runoff_mm(rain_mm, cn):
+    """SCS direct runoff (mm) from cumulative rain, initial loss 0.2 S."""
+    cn = np.asarray(cn, dtype=float)
+    s = 25400.0 / cn - 254.0
+    p = np.asarray(rain_mm, dtype=float)
+    over = np.maximum(p - 0.2 * s, 0.0)
+    return over**2 / (over + s + 1e-9)
+
+
+# ---------------------------------------------------------------- time of concentration (hours)
+def tc_giandotti(area_km2, length_km, mean_height_m):
+    """mean_height_m: mean catchment elevation above the outlet."""
+    return (4 * math.sqrt(area_km2) + 1.5 * length_km) / (0.8 * math.sqrt(max(mean_height_m, 0.5)))
+
+
+def tc_kirpich(length_km, channel_slope):
+    return 0.0663 * length_km**0.77 * channel_slope**-0.385
+
+
+def tc_bransby_williams(area_km2, length_km, channel_slope):
+    return 14.6 * length_km * area_km2**-0.1 * channel_slope**-0.2 / 60
+
+
+def lag_nrcs(length_km, land_slope, cn):
+    """NRCS lag (h): centre of the excess rain to the peak."""
+    length_ft, slope_pct = length_km * 3280.84, 100 * land_slope
+    return length_ft**0.8 * (1000 / cn - 9) ** 0.7 / (1900 * math.sqrt(slope_pct))
+
+
+def tc_all(area_km2, length_km, channel_slope, land_slope, mean_height_m, cn, velocity_h) -> dict:
+    return {
+        "giandotti": tc_giandotti(area_km2, length_km, mean_height_m),
+        "kirpich": tc_kirpich(length_km, channel_slope),
+        "bransby_williams": tc_bransby_williams(area_km2, length_km, channel_slope),
+        "nrcs_lag": lag_nrcs(length_km, land_slope, cn) / 0.6,
+        "velocity": velocity_h,
+    }
+
+
+# ---------------------------------------------------------------- design rain
+def growth_factor(idf: dict, years: float) -> float:
+    """K(T) from a straight line through the published factors on Gumbel paper."""
+    def y(t):
+        return -math.log(-math.log(1 - 1 / t))
+
+    ts = sorted(float(t) for t in idf["k"])
+    ks = [idf["k"][int(t)] for t in ts]
+    b, a = np.polyfit([y(t) for t in ts], ks, 1)
+    return float(a + b * y(years))
+
+
+def idf_depth(idf: dict, hours, years: float):
+    return growth_factor(idf, years) * idf["a"] * np.asarray(hours, dtype=float) ** idf["n"]
+
+
+def areal_reduction(area_km2: float, hours):
+    """US Weather Bureau TP-29 areal reduction, the form used in the 2018 Deltares Msimbazi model."""
+    e = np.exp(-1.1 * np.asarray(hours, dtype=float) ** 0.25)
+    return 1 - e + e * np.exp(-0.00386 * area_km2)
+
+
+def storm(idf: dict, area_km2: float, hours: float, years: float) -> np.ndarray:
+    """Alternating-block storm (mm per STEP_H): every duration up to `hours` has its IDF depth."""
+    t = np.arange(1, int(round(hours / STEP_H)) + 1) * STEP_H
+    depth = idf_depth(idf, t, years) * areal_reduction(area_km2, t)
+    blocks = np.sort(np.diff(np.concatenate([[0.0], depth])))[::-1]
+    out = np.zeros_like(blocks)
+    mid = (len(blocks) - 1) // 2
+    for k, v in enumerate(blocks):
+        out[mid + (k + 1) // 2 if k % 2 else mid - k // 2] = v
+    return out
+
+
+# ---------------------------------------------------------------- runoff -> flow
+def hydrograph(c: dict, rain, wet: float, tc_h: float | None = None) -> np.ndarray:
+    """Direct flow (m3/s) at the outlet every STEP_H.
+
+    c: catchment with area_km2, tc_h, cn_values and zones, where zones[i][j] is the share of the
+    catchment in travel-time step i (0 = at the outlet) with curve number cn_values[j].
+    rain: mm per step, one series for the whole catchment or one per band (lower, middle, upper).
+    """
+    zones = np.asarray(c["zones"], dtype=float)
+    rain = np.asarray(rain, dtype=float)
+    if rain.ndim == 1:
+        rain = np.repeat(rain[None], BANDS, axis=0)
+    tc = float(tc_h or c["tc_h"])
+    nz = zones.shape[0]
+    cn = cn_for(c["cn_values"], wet)
+    tail = int(math.ceil(6 * tc / STEP_H))
+    excess = np.zeros((nz, rain.shape[1]))
+    for b in range(BANDS):
+        cum = np.concatenate([[0.0], np.cumsum(rain[b])])
+        q = np.diff(runoff_mm(cum[:, None], cn[None, :]), axis=0)  # steps x classes
+        rows = [i for i in range(nz) if i * BANDS // nz == b]
+        excess[rows] = zones[rows] @ q.T
+    # travel: runoff from zone i arrives spread over [i, i+1] * Tc / nz
+    n = rain.shape[1] + tail
+    arrive = np.zeros(n + 1)
+    cum_ex = np.concatenate([np.zeros((nz, 1)), np.cumsum(excess, axis=1)], axis=1)
+    t = np.arange(n + 1) * STEP_H
+    src = np.arange(rain.shape[1] + 1) * STEP_H
+    sub = 4
+    for i in range(nz):
+        for k in range(sub):
+            delay = (i + (k + 0.5) / sub) * tc / nz
+            arrive += np.interp(t - delay, src, cum_ex[i]) / sub
+    inflow = np.diff(arrive) * c["area_km2"] * 1e3 / (STEP_H * 3600)  # mm/step -> m3/s
+    r = STORAGE_RATIO * tc
+    c1 = STEP_H / (r + 0.5 * STEP_H)
+    out, o = np.zeros(n), 0.0
+    for k in range(n):
+        new = c1 * inflow[k] + (1 - c1) * o
+        out[k] = 0.5 * (o + new)
+        o = new
+    return out
+
+
+def peak(c: dict, rain, wet: float, tc_h: float | None = None) -> tuple[float, float]:
+    """(peak flow m3/s, hours from the start of the rain series to the peak)."""
+    q = hydrograph(c, rain, wet, tc_h)
+    k = int(np.argmax(q))
+    return float(q[k]), (k + 1) * STEP_H
+
+
+def design_peak(c: dict, idf: dict, years: float, wet: float = 0.0, tc_h: float | None = None) -> float:
+    return peak(c, storm(idf, c["area_km2"], 24, years), wet, tc_h)[0]
+
+
+def rain_threshold(c: dict, idf: dict, hours: float, flow: float, wet: float) -> float:
+    """Rain depth (mm, catchment mean) in `hours` whose peak just reaches `flow`: flash flood guidance."""
+    shape = storm(idf, c["area_km2"], hours, 10)
+    shape = shape / shape.sum()
+    lo, hi = 0.0, 1500.0
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if peak(c, shape * mid, wet)[0] < flow:
+            lo = mid
+        else:
+            hi = mid
+    return hi

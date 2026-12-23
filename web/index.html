@@ -44,6 +44,31 @@
     .legend .ramp span { flex: 1; text-align: center; font-size: 11px; padding: 1px 0; }
     .legend .head { color: #4a5866; margin-top: 6px; }
     .legend .line { width: 16px; height: 0; border-top: 2px dashed #0b4fa8; flex: none; }
+    @media (max-width: 600px) { /* phones: map on top, panel as a sheet below it */
+      #map { bottom: 52%; }
+      #panel { top: 48%; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: none; box-sizing: border-box;
+               border-radius: 12px 12px 0 0; }
+    }
+    .live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #1e9e4a; margin-right: 5px; }
+    .live-dot.on { animation: pulse 2s infinite; }
+    .live-dot.past { background: #6a3d9a; }
+    .live-dot.off { background: #9aa5b1; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(30,158,74,.25); } }
+    @media (prefers-reduced-motion: reduce) { .live-dot.on { animation: none; } }
+    #event { padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 1.4; margin: 6px 0; }
+    #event b { display: block; font-size: 14px; }
+    #event.rain { background: #e8eefc; color: #2847a0; }
+    #replay button, #replay input { margin: 2px 4px 2px 0; padding: 4px 8px; border: 1px solid #b8c4d0; border-radius: 6px;
+                      background: #fff; cursor: pointer; font: inherit; font-size: 12px; }
+    #replay button.on { background: #0b4fa8; color: #fff; border-color: #0b4fa8; }
+    #liveTable { width: 100%; border-collapse: collapse; font-size: 12px; }
+    #liveTable th { text-align: right; font-weight: 600; color: #4a5866; padding: 2px 4px; }
+    #liveTable td { padding: 4px; border-top: 1px solid #e6ebf0; text-align: right; font-variant-numeric: tabular-nums; }
+    #liveTable th:first-child, #liveTable td:first-child { text-align: left; }
+    #liveTable tr.pick td { background: #eef4fb; }
+    #liveTable button { all: unset; cursor: pointer; text-decoration: underline dotted; }
+    #liveTable button:focus-visible { outline: 2px solid #0b4fa8; }
+    #flowChart text { font-size: 10px; fill: #66727f; }
   </style>
 </head>
 <body>
@@ -51,6 +76,21 @@
   <button class="lang" id="lang">English</button>
   <div id="panel">
     <h1 data-t="title"></h1>
+    <div id="liveBox">
+      <h2><span class="live-dot off" id="liveDot"></span><span id="liveHead"></span></h2>
+      <p class="muted" id="liveAge"></p>
+      <div id="event" class="none" role="status"></div>
+      <div id="flowBox" hidden>
+        <p id="flowTitle"></p>
+        <div id="flowChart"></div>
+        <p class="muted" id="flowTip"></p>
+        <table id="liveTable"></table>
+      </div>
+      <p class="muted" id="satLine"></p>
+      <p class="muted" data-t="replayHelp"></p>
+      <div id="replay"></div>
+      <p class="muted" id="liveNote"></p>
+    </div>
     <h2 data-t="rainHead"></h2>
     <p id="rain"></p>
     <ul id="rainPoints"></ul>
@@ -90,9 +130,24 @@
   </div>
   <script src="vendor/leaflet.js"></script>
   <script src="config.js"></script>
+  <script src="live.js"></script>
   <script>
     const T = {
       sw: {
+        live: { now: "Hali ya sasa", past: "Tukio lililopita", loading: "Inapakia mvua ya sasa…",
+          age: (m) => `Imesasishwa ${m < 1 ? "sasa hivi" : `dakika ${m} zilizopita`}; hujisasisha kila dakika 10.`,
+          fail: "Imeshindikana kupata mvua ya sasa. Itajaribu tena baada ya dakika chache.", at: (w) => `Hali ilivyokuwa ${w}`,
+          quiet: "Hakuna tukio la mafuriko", quietMore: "Hakuna mvua kubwa kwenye mabonde, na mito haitarajiwi kufikia kiwango cha tahadhari ndani ya siku 3.",
+          rain: "Mvua inanyesha", rainMore: (p) => `Kwenye: ${p}. Mito haitarajiwi kufikia kiwango cha tahadhari ndani ya siku 3.`,
+          coming: (l) => `Mafuriko yanatarajiwa: ${l}`, flood: (l) => `Mafuriko sasa: ${l}`,
+          place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}`, flow: (n) => `<b>${n}</b>: mtiririko wa maji (m³/s)`,
+          cat: "Bonde", rain24: "Mvua saa 24 (mm)", flowNow: "Sasa", peak: "Kilele", nowMark: "sasa", watch: "Tahadhari",
+          watchAt: (q) => `Kiwango cha tahadhari ni m³/s ${q}.`, up: "inapanda", sat: (w) => `Mvua iliyoonekana na satelaiti saa ${w}: `,
+          satYes: (p) => `juu ya ${p}.`, satNo: "hakuna mvua juu ya mabonde.", satOff: "Picha ya mvua ya satelaiti haipatikani.",
+          btnLive: "Sasa hivi", apr: "Mafuriko Aprili 2024", hid: "Kimbunga Hidaya", date: "Chagua tarehe",
+          note: "Makadirio ya modeli kutoka mvua ya Open-Meteo, si vipimo vya mto. Hayajathibitishwa kwa vipimo.",
+          notePast: "Mvua ya zamani inatoka ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." },
+        replayHelp: "Tazama hali ya sasa au tukio halisi lililopita:",
         title: "Ramani ya Mafuriko: Dar es Salaam na maeneo jirani",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Ramani ya satelaiti",
@@ -115,7 +170,7 @@
         depth: "Kina (m)",
         lg: { title: "Ufunguo wa ramani", depth: "Kina cha maji (utabiri / modeli), m", sat: "Maji yaliyoonekana na satelaiti",
               whatif: "Eneo la maji (\"Je, maji yakipanda?\")", rain: "Mvua ya saa 24 (mm)", gauge: "Kipimo cha mto",
-              facility: "Shule / kituo cha afya (nyekundu = kitafurika)", catchment: "Mpaka wa bonde" },
+              facility: "Shule / kituo cha afya (nyekundu = kitafurika)", satRain: "Mvua kutoka satelaiti (nyepesi → kubwa)", level: "Bonde: hali ya mto", calm: "Kawaida", catchment: "Mpaka wa bonde" },
         whatifHead: "Je, maji yakipanda?",
         whatifHelp: "Sogeza kuona eneo litakalofurika maji yakipanda juu ya mto:",
         stageLine: (m, km2) => `Maji <b>m ${m}</b> juu ya mto: <b>km² ${km2}</b> zinafurika`,
@@ -137,6 +192,20 @@
         other: "English",
       },
       en: {
+        live: { now: "Live now", past: "Past event", loading: "Loading current rain…",
+          age: (m) => `Updated ${m < 1 ? "just now" : `${m} min ago`}; refreshes itself every 10 minutes.`,
+          fail: "Current rain could not be loaded. Trying again in a few minutes.", at: (w) => `As it stood on ${w}`,
+          quiet: "No flood event", quietMore: "No significant rain on the catchments, and no river is expected to reach Watch level within 3 days.",
+          rain: "Rain is falling", rainMore: (p) => `Over: ${p}. No river is expected to reach Watch level within 3 days.`,
+          coming: (l) => `Flooding expected: ${l}`, flood: (l) => `Flooding now: ${l}`,
+          place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}`, flow: (n) => `<b>${n}</b>: river flow (m³/s)`,
+          cat: "Catchment", rain24: "Rain 24 h (mm)", flowNow: "Now", peak: "Peak", nowMark: "now", watch: "Watch",
+          watchAt: (q) => `Watch level is ${q} m³/s.`, up: "rising", sat: (w) => `Rain seen by satellite at ${w}: `,
+          satYes: (p) => `over ${p}.`, satNo: "none over the catchments.", satOff: "The satellite rain picture is not available.",
+          btnLive: "Live", apr: "April 2024 floods", hid: "Cyclone Hidaya", date: "Pick a date",
+          note: "Model estimates from Open-Meteo rain, not river readings. Not yet checked against measurements.",
+          notePast: "Past rain comes from ERA5, which often understates short, heavy bursts." },
+        replayHelp: "See the situation now, or a real past event:",
         title: "Flood map: Dar es Salaam and neighbouring areas",
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Satellite flood map",
@@ -159,7 +228,7 @@
         depth: "Depth (m)",
         lg: { title: "Map key", depth: "Water depth (forecast / model), m", sat: "Water seen by satellite",
               whatif: "Flooded area (\"What if\" slider)", rain: "24 h rainfall (mm)", gauge: "River gauge",
-              facility: "School / clinic (red = would flood)", catchment: "Catchment boundary" },
+              facility: "School / clinic (red = would flood)", satRain: "Rain from satellite (light → heavy)", level: "Catchment: river status", calm: "Normal", catchment: "Catchment boundary" },
         whatifHead: "What if the river rises?",
         whatifHelp: "Drag to see what floods when water rises above the river:",
         stageLine: (m, km2) => `Water <b>${m} m</b> above the river: <b>${km2} km²</b> flooded`,
@@ -186,6 +255,10 @@
     let model = null, modelPick = 0, modelLayer = null;
     let gauges = null, library = null, stageLayer = null, facilityLayer = null;
     let map = null, fcast = null;
+    // Live section state: catchments, latest result, satellite picture, chosen catchment and moment.
+    let cats = null, live = null, sat = null, satError = false, liveError = false, livePick = null, past = null, liveRun = 0;
+    let catchLayer = null, satLayer = null;
+    const EVENTS = { apr: Date.UTC(2024, 3, 23, 18), hid: Date.UTC(2024, 4, 4, 9) };
     const depthColour = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"];
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
     const cfg = window.FIMAN_CONFIG;
@@ -224,11 +297,11 @@
       renderGauges();
       renderModel();
       renderForecast();
+      renderLive();
       if (map) renderLegend();
     }
 
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
-    render();
 
     // Leaflet with OpenStreetMap tiles: no WebGL needed, works on older phones and PCs.
     // If the map library cannot load, the forecast panel still works.
@@ -248,6 +321,7 @@
     const SAT_COLOUR = "#6a3d9a", WHATIF_COLOUR = "#17a2b8";
     // Map key, redrawn when the language changes.
     let legend = null;
+    const levelColour = { none: "#27ae60", watch: "#f2c94c", warning: "#f2994a", evacuate: "#eb5757" };
     function renderLegend() {
       if (!map) return;
       const t = T[lang].lg;
@@ -266,6 +340,10 @@
         row(`<span class="sw" style="background:${SAT_COLOUR};opacity:.6"></span>`, t.sat) +
         row(`<span class="sw" style="background:${WHATIF_COLOUR};opacity:.5"></span>`, t.whatif) +
         row(`<span class="line"></span>`, t.catchment) +
+        `<div class="head">${t.level}</div><div class="ramp">${Object.entries(levelColour).map(([k, c]) =>
+          `<span style="background:${c};color:${k === "watch" ? "#1d2733" : "#fff"}">${k === "none" ? t.calm : T[lang].levels[k].split(" ")[0]}</span>`).join("")}</div>` +
+        `<div class="head">${t.satRain}</div><div class="ramp">${["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) =>
+          `<span style="background:${c}">&nbsp;</span>`).join("")}</div>` +
         `<div class="head">${t.rain}</div>` +
         `<div class="ramp">${[["#4a90d9", "<50"], ["#f2c94c", "50+"], ["#f2994a", "80+"], ["#eb5757", "120+"]]
           .map(([c, l]) => `<span style="background:${c};color:#fff">${l}</span>`).join("")}</div>` +
@@ -275,7 +353,7 @@
         row(`<span class="dot" style="background:#eb5757;width:7px;height:7px"></span>`, t.facility) + `</details>`;
     }
     const layerControl = map ? L.control.layers(null, null, { position: "topright", collapsed: true }).addTo(map) : null;
-    const layerNames = { forecast: ["Utabiri wa mafuriko", "Flood forecast"], sat: ["Satelaiti", "Satellite"], model: ["Mifano ya mvua", "Rain scenarios"],
+    const layerNames = { catch: ["Mabonde (sasa)", "Catchments (live)"], satrain: ["Mvua ya satelaiti", "Satellite rain"], forecast: ["Utabiri wa mafuriko", "Flood forecast"], sat: ["Satelaiti", "Satellite"], model: ["Mifano ya mvua", "Rain scenarios"],
       whatif: ["Je, maji yakipanda?", "What if"], rain: ["Mvua", "Rainfall"], gauges: ["Vipimo vya mto", "River gauges"] };
     const groups = map ? { model: L.layerGroup(), whatif: L.layerGroup(), rain: L.layerGroup(), gauges: L.layerGroup() } : {};
     function overlay(layer, key) {
@@ -285,6 +363,7 @@
     }
     const rainColor = (mm) => mm >= 120 ? "#eb5757" : mm >= 80 ? "#f2994a" : mm >= 50 ? "#f2c94c" : "#4a90d9";
 
+    render();
     getJson("data/forecast.json").then((data) => {
       forecast = data;
       render();
@@ -311,6 +390,142 @@
       const geo = await getJson(vec);
       overlay(L.geoJSON(geo, { style: { color: SAT_COLOUR, weight: 1, fillColor: SAT_COLOUR, fillOpacity: 0.45 } }), "sat");
     }).catch((err) => { console.error(err); render(); });
+
+    // ---------- Live: rain now -> flow in each catchment, worked out here (live.js)
+    const local = (ms, o) => new Date(ms).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB", { timeZone: "Africa/Dar_es_Salaam", ...o });
+    const flowText = (q) => q >= 10 ? Math.round(q).toLocaleString() : q.toFixed(1);
+    const peakWhen = (r) => local(Date.parse(r.peak_time_utc + "Z"), { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    function renderLive() {
+      const all = T[lang], t = all.live;
+      $("liveHead").textContent = past ? t.past : t.now;
+      $("liveDot").className = "live-dot " + (past ? "past" : live && !liveError ? "on" : "off");
+      renderReplay();
+      $("liveNote").textContent = t.note + (past ? " " + t.notePast : "");
+      $("liveAge").textContent = past ? t.at(local(past, { dateStyle: "medium", timeStyle: "short" }))
+        : liveError ? t.fail : live ? t.age(Math.floor((Date.now() - live.fetched_at) / 60e3)) : "";
+      $("satLine").textContent = sat ? t.sat(local(sat.time, { hour: "2-digit", minute: "2-digit" })) +
+        (sat.over.length ? t.satYes(sat.over.map((c) => c.name).join(", ")) : t.satNo) : satError ? t.satOff : "";
+      $("flowBox").hidden = !live;
+      const box = $("event");
+      if (!live) { box.className = "monitor"; box.textContent = liveError ? all.unavailable : t.loading; return; }
+      const e = FimanLive.event(live.catchments, sat ? sat.over.map((c) => c.id) : []);
+      box.className = e.level || (e.kind === "rain" ? "rain" : "none");
+      const names = e.places.slice(0, 4).map((r) => esc(r.name)).join(", ") + (e.places.length > 4 ? ` +${e.places.length - 4}` : "");
+      box.innerHTML = e.kind === "quiet" ? `<b>${t.quiet}</b>${t.quietMore}` : e.kind === "rain" ? `<b>${t.rain}</b>${t.rainMore(names)}`
+        : `<b>${t[e.kind](all.levels[e.level])}</b>` + e.places.slice(0, 4).map((r) =>
+          t.place(esc(r.name), flowText(r.peak_m3s), esc(peakWhen(r)))).join("<br>");
+      const pick = live.catchments.find((r) => r.id === livePick) || e.places[0] ||
+        live.catchments.find((r) => r.id === "msimbazi") || live.catchments[0];
+      $("flowTitle").innerHTML = t.flow(esc(pick.name)) + (pick.rising ? ` <span class="muted">(${t.up})</span>` : "");
+      drawFlow(pick);
+      $("liveTable").innerHTML = `<thead><tr><th>${t.cat}</th><th>${t.rain24}</th><th>${t.flowNow} (m³/s)</th><th>${t.peak} (m³/s)</th></tr></thead><tbody>` +
+        live.catchments.map((r) => `<tr class="${r === pick ? "pick" : ""}"><td><button data-id="${esc(r.id)}">${esc(r.name)}</button>` +
+          (r.level ? ` ${badge(r.level)}` : "") + `</td><td>${r.last_24h_mm.toFixed(1)}</td><td>${flowText(r.now_m3s)}</td><td>${flowText(r.peak_m3s)}</td></tr>`).join("") + "</tbody>";
+      $("liveTable").querySelectorAll("button").forEach((b) => { b.onclick = () => { livePick = b.dataset.id; renderLive(); }; });
+      if (catchLayer) catchLayer.setStyle(catchStyle);
+    }
+    // Flow of one catchment: from 24 hours before "now" to 3 days after.
+    function drawFlow(r) {
+      const t = T[lang].live, W = 290, H = 130, m = { l: 34, r: 8, t: 14, b: 18 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const n = Math.min(r.flow.length, 96 / FimanLive.STEP_H), step = FimanLive.STEP_H * 3600e3, end = r.start + n * step;
+      const watch = cats.find((c) => c.id === r.id).level_flows_m3s.watch, top = Math.max(1, ...r.flow.slice(0, n));
+      const showWatch = top > watch / 3, max = (showWatch ? Math.max(top, watch) : top) * 1.08;
+      const x = (ms) => m.l + ((ms - r.start) / (end - r.start)) * iw, y = (q) => m.t + ih - (q / max) * ih;
+      const pts = r.flow.slice(0, n).map((q, i) => `${x(r.start + (i + 1) * step).toFixed(1)},${y(q).toFixed(1)}`);
+      const day0 = Math.ceil((r.start + 3 * 3600e3) / 864e5) * 864e5 - 3 * 3600e3, nx = x(live.now); // midnights in Dar (UTC+3)
+      let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(r.name)}: ${flowText(r.now_m3s)} m³/s, ${t.peak} ${flowText(r.peak_m3s)}">`;
+      for (const q of [0, max / 2 / 1.08, max / 1.08]) {
+        g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(q)}" y2="${y(q)}" stroke="#e6ebf0"/><text x="${m.l - 4}" y="${y(q) + 3}" text-anchor="end">${flowText(q)}</text>`;
+      }
+      for (let d = day0; d < end; d += 864e5) {
+        if (x(d) < W - 24) g += `<text x="${x(d)}" y="${H - 5}">${esc(local(d + 3600e3, { weekday: "short" }))}</text><line x1="${x(d)}" x2="${x(d)}" y1="${m.t + ih}" y2="${m.t + ih + 4}" stroke="#9aa5b1"/>`;
+      }
+      if (showWatch) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(watch)}" y2="${y(watch)}" stroke="#7a5a00" stroke-dasharray="4 3"/><text x="${W - m.r}" y="${y(watch) - 3}" text-anchor="end">${t.watch} ${flowText(watch)}</text>`;
+      g += `<polygon points="${m.l},${m.t + ih} ${pts.join(" ")} ${W - m.r},${m.t + ih}" fill="#2a78d6" fill-opacity=".12"/>` +
+        `<polyline points="${pts.join(" ")}" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round"/>` +
+        `<line x1="${nx}" x2="${nx}" y1="${m.t}" y2="${m.t + ih}" stroke="#4a5866"/><text x="${nx}" y="${m.t - 4}" text-anchor="middle">${t.nowMark}</text>` +
+        `<line class="xh" y1="${m.t}" y2="${m.t + ih}" stroke="#9aa5b1" visibility="hidden"/>` +
+        `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
+      $("flowChart").innerHTML = g;
+      const rest = showWatch ? "\u00a0" : t.watchAt(flowText(watch));
+      $("flowTip").textContent = rest;
+      const svg = $("flowChart").querySelector("svg"), xh = svg.querySelector(".xh"), hit = svg.querySelector("rect");
+      hit.addEventListener("pointermove", (ev) => {
+        const b = svg.getBoundingClientRect(), px = (ev.clientX - b.left) * (W / b.width);
+        const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * n) - 1)), at = r.start + (i + 1) * step;
+        xh.setAttribute("x1", x(at)); xh.setAttribute("x2", x(at)); xh.setAttribute("visibility", "visible");
+        $("flowTip").textContent = `${local(at, { weekday: "short", hour: "2-digit", minute: "2-digit" })}: ${flowText(r.flow[i])} m³/s`;
+      });
+      hit.addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); $("flowTip").textContent = rest; });
+    }
+    function renderReplay() {
+      const t = T[lang].live, last = new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10); // ERA5 is about 5 days behind
+      const chosen = past && !Object.values(EVENTS).includes(past) ? new Date(past).toISOString().slice(0, 10) : "";
+      if (document.activeElement && document.activeElement.id === "replayDate") return; // do not close an open date picker
+      $("replay").innerHTML = `<button data-e="" class="${past ? "" : "on"}">${t.btnLive}</button>` +
+        ["apr", "hid"].map((k) => `<button data-e="${k}" class="${past === EVENTS[k] ? "on" : ""}">${t[k]}</button>`).join("") +
+        `<input type="date" id="replayDate" aria-label="${t.date}" title="${t.date}" min="2022-12-10" max="${last}" value="${chosen}">`;
+      $("replay").querySelectorAll("button").forEach((b) => { b.onclick = () => goTo(b.dataset.e ? EVENTS[b.dataset.e] : null); });
+      $("replayDate").onchange = (ev) => {
+        const v = ev.target.value;
+        if (v >= ev.target.min && v <= last) { ev.target.blur(); goTo(Date.parse(v + "T15:00Z")); } // 18:00 in Dar
+      };
+    }
+    function goTo(moment) {
+      past = moment; live = null; sat = null; liveError = satError = false; livePick = null;
+      if (satLayer) satLayer.setOpacity(0);
+      renderLive();
+      refreshLive();
+    }
+    const catchStyle = (f) => {
+      const r = live && live.catchments.find((c) => c.id === f.properties.id), c = levelColour[(r && r.level) || "none"];
+      return { color: r ? c : "#66727f", weight: 2, fillColor: c, fillOpacity: r && r.level ? 0.35 : 0.08 };
+    };
+    async function refreshLive() {
+      if (!cats) return;
+      const id = ++liveRun, when = past; // a slower, older answer must not replace a newer one
+      const rain = FimanLive.run(cats, when).then((res) => {
+        if (id === liveRun) { live = res; liveError = false; }
+      }).catch((err) => { console.error(err); if (id === liveRun) liveError = true; });
+      const picture = FimanLive.satellite(when).then((s) => {
+        if (id !== liveRun) return;
+        sat = { ...s, over: cats.filter((c) => c.band_points.some(([la, lo]) => s.rainAt(la, lo))) };
+        satError = false;
+        if (!map) return;
+        if (satLayer) satLayer.setUrl(s.url).setOpacity(0.7);
+        else satLayer = overlay(L.imageOverlay(s.url, s.bounds, { opacity: 0.7, attribution: "Rain: EUMETSAT H SAF, Open-Meteo" }), "satrain");
+      }).catch((err) => {
+        console.error(err);
+        if (id !== liveRun) return;
+        sat = null; satError = true;
+        if (satLayer) satLayer.setOpacity(0);
+      });
+      await Promise.all([rain.then(renderLive), picture.then(renderLive)]);
+    }
+    const REFRESH_MS = 10 * 60e3;
+    let lastTry = Date.now();
+    setInterval(() => {
+      if (past || document.hidden) return;
+      if (Date.now() - lastTry >= REFRESH_MS) { lastTry = Date.now(); refreshLive(); } else if (live) {
+        $("liveAge").textContent = liveError ? T[lang].live.fail : T[lang].live.age(Math.floor((Date.now() - live.fetched_at) / 60e3));
+      }
+    }, 20e3);
+    getJson("data/catchments/catchments.json").then(async (data) => {
+      cats = data.catchments;
+      refreshLive();
+      if (!map) return;
+      const geo = await getJson("data/catchments/catchments.geojson");
+      // the inner catchment (upper Msimbazi) goes last, so it can still be clicked
+      geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
+      catchLayer = overlay(L.geoJSON(geo, { style: catchStyle }), "catch");
+      catchLayer.bringToBack();
+      catchLayer.bindTooltip((l) => {
+        const t = T[lang].live, r = live && live.catchments.find((c) => c.id === l.feature.properties.id);
+        return `<b>${esc(l.feature.properties.name)}</b>` + (r ? `<br>${t.rain24}: ${r.last_24h_mm.toFixed(1)}<br>${t.flowNow}: ${flowText(r.now_m3s)} m³/s` +
+          `<br>${t.peak}: ${flowText(r.peak_m3s)} m³/s, ${esc(peakWhen(r))}` : "");
+      }, { sticky: true });
+      catchLayer.on("click", (ev) => { livePick = ev.layer.feature.properties.id; renderLive(); });
+    }).catch((err) => { console.error("catchments unavailable", err); liveError = true; renderLive(); });
 
     // Rain-driven flood forecast for the whole region (main flood layer).
     const dt = (iso) => new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",

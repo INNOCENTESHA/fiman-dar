@@ -106,11 +106,13 @@
     <section class="card wide">
       <h2 data-t="catHead"></h2>
       <p class="sub" data-t="catSub"></p>
+      <p class="sub" id="catLive"></p>
       <div id="catTable" style="overflow-x:auto"></div>
     </section>
     <p class="muted wide" id="caveat"></p>
   </main>
   <div class="tip" id="tip"></div>
+  <script src="live.js"></script>
   <script>
     const T = {
       sw: {
@@ -127,7 +129,7 @@
         grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hatari kubwa" },
         tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
         tBld: "Majengo yenye maji m 0.3+", tRun: "Modeli ya mafuriko", ran: "Imeendeshwa", skipped: "Haikuhitajika",
-        skipNote: (t) => `Mvua haijafika mm ${t} kwa saa 24 popote`, updated: "Imesasishwa",
+        skipNote: (t) => `Mvua haijafika mm ${t} kwa saa 24 popote`, updated: "Imesasishwa", liveRain: "Kutoka mvua ya sasa, imesasishwa",
         hour: "Saa", mm: "mm/saa", km2: "km²", bld: "majengo", depth: "Kina (m)", peak: "Kilele",
         district: "Wilaya", b03: "m 0.3+", b1: "m 1+", river: "Kituo", now: "Sasa", fpeak: "Kilele cha utabiri",
         level: "Hali", noData: "Hakuna data bado.", noFlood: "Hakuna mafuriko yanayotarajiwa katika kipindi hiki.",
@@ -148,7 +150,7 @@
         grounds: { dry: "Dry", normal: "Normal", wet: "Wet" }, alerts: { none: "Normal", watch: "Watch", warning: "Warning", evacuate: "Extreme" },
         tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
         tBld: "Buildings in 0.3 m+", tRun: "Flood model", ran: "Ran", skipped: "Not needed",
-        skipNote: (t) => `No place reached ${t} mm in 24 hours`, updated: "Updated",
+        skipNote: (t) => `No place reached ${t} mm in 24 hours`, updated: "Updated", liveRain: "From current rain, updated",
         hour: "Time", mm: "mm/h", km2: "km²", bld: "buildings", depth: "Depth (m)", peak: "Peak",
         district: "District", b03: "0.3 m+", b1: "1 m+", river: "Site", now: "Now", fpeak: "Forecast peak",
         level: "Status", noData: "No data yet.", noFlood: "No flooding expected in this period.",
@@ -269,6 +271,8 @@
     function renderCatchments() {
       const t = T[lang];
       if (!C) { $("catTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
+      const at = CF && (CF.fetched_at ? new Date(CF.fetched_at).toISOString() : CF.generated_at);
+      $("catLive").textContent = at ? `${CF.fetched_at ? t.liveRain : t.updated}: ${when(at, { dateStyle: "medium", timeStyle: "short" })}` : "";
       $("catTable").innerHTML = table([t.cat, "km²", t.lag, t.ground, t.need, t.cpeak, t.peak, t.level], C.catchments.map((c) => {
         const f = CF && CF.catchments.find((x) => x.id === c.id), lv = (f && f.level) || "none";
         return [esc(c.name), nf(c.area_km2), nf(c.lag_h, 1),
@@ -354,8 +358,12 @@
     addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
     getJson("data/flood_forecast/summary.json").then((d) => { S = d; render(); }).catch(() => render());
     getJson("data/gauges.json").then((d) => { G = d; render(); }).catch(() => {});
-    getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); }).catch(() => {});
-    getJson("data/catchments/forecast.json").then((d) => { CF = d; renderCatchments(); }).catch(() => {});
+    // Scheduled forecast first, then the live one from current rain, refreshed every 10 minutes.
+    getJson("data/catchments/forecast.json").then((d) => { if (!CF) { CF = d; renderCatchments(); } }).catch(() => {});
+    let lastLive = 0;
+    const goLive = () => { lastLive = Date.now(); FimanLive.run(C.catchments).then((d) => { CF = d; renderCatchments(); }).catch(console.error); };
+    setInterval(() => { if (C && !document.hidden && Date.now() - lastLive >= 600e3) goLive(); }, 20e3);
+    getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});
     getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});
   </script>
 </body>

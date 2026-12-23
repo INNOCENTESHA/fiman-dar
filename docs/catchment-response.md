@@ -148,3 +148,24 @@ more floods. Then Tc, storage and curve numbers can be fitted on some floods and
 - Michailidi et al. (2018), Timing the time of concentration: shedding light on a paradox, Hydrological Sciences Journal.
 - USDA, TR-55 and National Engineering Handbook part 630 (curve numbers, lag, unit hydrograph).
 - Data: Copernicus GLO-30, ESA WorldCover 2021, iSDAsoil, Open-Meteo.
+
+## Live on the public map
+
+The map and the dashboard do not wait for the scheduled jobs. `web/live.js` holds the same equations and
+runs in the visitor's browser: it asks Open-Meteo for the rain of the last 6 days and the next 3 days when
+the page opens and every 10 minutes after that, and works out the flow in each catchment. `tests/test_live.py`
+checks that it gives the same numbers as the Python model.
+
+What the page shows depends on what is happening: a flood level reached now, one expected within 3 days,
+rain falling now, or no event. "Rain falling now" means at least 0.5 mm in the last hour over a catchment,
+or rain over it in the newest Meteosat picture (EUMETSAT H SAF H63, one every 15 minutes, about half an hour old).
+
+| Input | What it is |
+|---|---|
+| Open-Meteo hourly rain | weather models, including for past hours; not a rain gauge |
+| EUMETSAT H63 | rain rate estimated from satellite; used to show where it is raining, not in the flow |
+| ERA5 | rain record for replaying a past event; often understates short, heavy bursts |
+
+Replaying 23 April 2024 with ERA5 rain brings four catchments to Watch (Mapinga, Mpiji, Mzinga, Kigamboni);
+Cyclone Hidaya on 4 May 2024 brings none, as the ground was dry before it and ERA5 spreads its rain over many hours. River levels are still not
+measured anywhere, so the flow stays an estimate until gauges exist. Public alerts do not use these results.

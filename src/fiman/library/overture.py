@@ -1,4 +1,4 @@
-"""Buildings, roads and facilities from Overture Maps (open data on AWS, no account).
+"""Buildings, roads, facilities and waterways from Overture Maps (open data on AWS, no account).
 
 Overture combines OpenStreetMap with Microsoft and Google building footprints and is published
 as GeoParquet, so a whole region can be read in one pass with DuckDB. This avoids the shared
@@ -88,3 +88,24 @@ def facilities(bbox, release: str, con=None) -> list[tuple[float, float, dict]]:
     ).fetchall()
     print(f"overture facilities: {len(rows)}", file=sys.stderr)
     return [(float(lo), float(la), {"name": name or "", "amenity": c}) for lo, la, name, c in rows]
+
+
+def waterways(bbox, release: str, con=None) -> list[dict]:
+    """OpenStreetMap rivers, streams and canals that touch bbox: {class, name, geometry (lon/lat lines)}.
+
+    Drains and ditches are left out: they are mostly roadside channels a metre or two wide, far below
+    the 30 m terrain grid.
+    """
+    import shapely
+
+    con = con or _connect()
+    w, s, e, n = (float(v) for v in bbox)
+    rows = con.sql(f"SELECT class, names.primary, geometry FROM {_source(release, 'base', 'water')} "
+                   f"WHERE class IN ('river', 'stream', 'canal') AND bbox.xmin <= {e} AND bbox.xmax >= {w} "
+                   f"AND bbox.ymin <= {n} AND bbox.ymax >= {s}").fetchall()
+    out = [{"class": c, "name": name, "geometry": g} for c, name, wkb in rows
+           if "Line" in (g := shapely.from_wkb(bytes(wkb))).geom_type]
+    print(f"overture waterways: {len(out)}", file=sys.stderr)
+    if not out:
+        raise RuntimeError("no waterways found: check the Overture release")
+    return out

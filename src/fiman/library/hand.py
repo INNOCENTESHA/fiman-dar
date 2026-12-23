@@ -1,4 +1,4 @@
-"""Height Above Nearest Drainage (HAND) using pysheds (D8 routing).
+"""Height Above Nearest Drainage (HAND) using pyflwdir (D8 routing).
 
 Either for one basin draining to an outlet, or for every river in a region (outlet=None).
 """
@@ -7,43 +7,45 @@ from __future__ import annotations
 
 import numpy as np
 
-if not hasattr(np, "in1d"):  # pysheds 0.5 still calls np.in1d, removed in NumPy 2.4
-    np.in1d = np.isin
+from fiman.library.streams import burn
 
 
-def compute(dem: np.ndarray, affine, crs: str, outlet_xy: tuple[float, float] | None,
-            resolution_m: float, outlet_snap_min_area_km2: float, stream_min_area_km2: float) -> dict:
-    """Return HAND (NaN outside the area), the area mask, stream mask and accumulation.
+def compute(dem: np.ndarray, affine, outlet_xy: tuple[float, float] | None, resolution_m: float,
+            outlet_snap_min_area_km2: float, stream_min_area_km2: float,
+            mapped: np.ndarray | None = None, burn_m: float = 0.0,
+            mapped_min_area_km2: float = 0.5) -> dict:
+    """Return HAND (NaN outside the area), the area mask, stream mask and drained area (km2).
 
-    With an outlet, the area is the basin upstream of it; without, all land in the grid.
+    dem is on a metric grid. With an outlet, the area is the basin upstream of it; without, all land
+    in the grid. With a mask of mapped streams, these are burned in to steer the flow, and count as
+    channels from a smaller drained area on. Heights are always measured on the original terrain.
     """
-    import pyproj
-    from pysheds.grid import Grid
-    from pysheds.sview import Raster, ViewFinder
+    import pyflwdir
 
     nodata = -9999.0
-    arr = np.where(np.isfinite(dem), dem, nodata).astype("float64")
-    vf = ViewFinder(affine=affine, shape=arr.shape, nodata=nodata, crs=pyproj.Proj(crs))
-    grid = Grid(viewfinder=vf)
-    raster = Raster(arr, viewfinder=vf)
-
-    conditioned = grid.resolve_flats(grid.fill_depressions(grid.fill_pits(raster)))
-    fdir = grid.flowdir(conditioned)
-    acc = grid.accumulation(fdir)
-    cell_km2 = resolution_m * resolution_m / 1e6
+    land = np.isfinite(dem) & (np.nan_to_num(dem) > 0)  # without the sea and no-data: rivers end at the coast
+    z = np.where(land, dem, nodata).astype("float32")
+    if mapped is None:
+        mapped = np.zeros(z.shape, dtype=bool)
+    flw = pyflwdir.from_dem(burn(z, mapped & land, burn_m), nodata=nodata, transform=affine, latlon=False,
+                            outlets="edge")
+    area = np.where(land, flw.accuflux(land.astype("float32")), 0) * resolution_m**2 / 1e6
 
     if outlet_xy is None:
         x = y = float("nan")
-        basin = np.ones(arr.shape, dtype=bool)
+        basin = land
     else:
-        snap_mask = acc > outlet_snap_min_area_km2 / cell_km2
-        x, y = grid.snap_to_mask(snap_mask, outlet_xy)
-        basin = np.asarray(grid.catchment(x=x, y=y, fdir=fdir, xytype="coordinate"), dtype=bool)
+        rows, cols = np.nonzero(area > outlet_snap_min_area_km2)
+        xs, ys = affine.c + (cols + 0.5) * affine.a, affine.f + (rows + 0.5) * affine.e
+        i = int(np.argmin(np.hypot(xs - outlet_xy[0], ys - outlet_xy[1])))
+        x, y = xs[i], ys[i]
+        basin = flw.basins(idxs=np.array([rows[i] * z.shape[1] + cols[i]])) > 0
 
-    streams = np.asarray(acc > stream_min_area_km2 / cell_km2) & basin
-    streams_r = Raster(streams.astype(bool), viewfinder=fdir.viewfinder)
-    hand = np.asarray(grid.compute_hand(fdir, conditioned, streams_r, nodata_out=np.nan), dtype="float32")
-    land = basin & (arr > 0)                      # exclude the sea and no-data
-    hand = np.where(land & np.isfinite(hand), np.maximum(hand, 0), np.nan).astype("float32")
-    return {"hand": hand, "basin": land, "streams": streams & land, "acc": np.asarray(acc),
+    streams = ((area > stream_min_area_km2) | (mapped & (area > mapped_min_area_km2))) & basin
+    # Hollows fill with water before it moves on (Jangwani is one). Then evened out along the flow, so
+    # that a bridge or roof in the channel is not taken for the river bed.
+    level = flw.dem_adjust(pyflwdir.dem.fill_depressions(z, nodata=nodata, outlets="edge")[0])
+    drains = flw.accuflux(streams.astype("float32"), direction="down") > 0
+    hand = np.where(basin & drains, np.maximum(flw.hand(streams, level), 0), np.nan).astype("float32")
+    return {"hand": hand, "basin": basin, "streams": streams, "area_km2": area,
             "outlet_xy": (float(x), float(y))}

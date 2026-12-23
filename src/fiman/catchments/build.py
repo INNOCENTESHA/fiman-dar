@@ -3,8 +3,9 @@
     python -m fiman.catchments.build        # writes web/data/catchments/
 
 Data (all open, read straight from public cloud buckets, no account): Copernicus GLO-30 terrain,
-ESA WorldCover 2021 land cover, iSDAsoil 30 m soil texture. Only needs re-running when
-config/catchments.yaml or the method changes.
+ESA WorldCover 2021 land cover, iSDAsoil 30 m soil texture, and OpenStreetMap rivers and streams
+(through Overture Maps), which are burned into the terrain so that the catchments follow them.
+Only needs re-running when config/catchments.yaml or the method changes.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import numpy as np
 
 from fiman import config
 from fiman.catchments import hydrology as hy
+from fiman.library import overture, streams
 
 DEM = "/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/{0}/{0}.tif"
 WORLDCOVER = ("/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
@@ -205,6 +207,32 @@ def outline(mask, tr) -> dict:
     return {"type": "Polygon", "coordinates": [[[round(x, 4), round(y, 4)] for x, y in m["coordinates"][0]]]}
 
 
+def rivers(ways: list[dict], outlines: list[dict]) -> dict:
+    """The mapped waterways cut at the catchment outlines, one feature per catchment, class and name."""
+    import shapely
+    from shapely.geometry import mapping, shape
+
+    left = {}
+    for v in ways:
+        left.setdefault((v["class"], v["name"]), []).append(v["geometry"])
+    left = {k: shapely.union_all(v) for k, v in left.items()}
+    feats = []
+    # A catchment inside another one takes its rivers first; what is left at the end is in none.
+    for f in sorted(outlines, key=lambda f: f["properties"]["part_of"] is None) + [None]:
+        area = f and shape(f["geometry"])
+        for (cls, name), g in left.items():
+            cut = g.intersection(area) if f else g
+            cut = shapely.union_all([p for p in shapely.get_parts(cut) if "Line" in p.geom_type])
+            if cut.is_empty:
+                continue
+            if f:
+                left[cls, name] = g.difference(area)
+            line = shapely.set_precision(cut.simplify(0.0001), 0.00001)
+            props = {"catchment": f and f["properties"]["id"], "class": cls, "name": name}
+            feats.append({"type": "Feature", "geometry": mapping(line), "properties": props})
+    return {"type": "FeatureCollection", "features": feats}
+
+
 def main(argv: list[str] | None = None) -> int:
     import pyflwdir
 
@@ -215,7 +243,12 @@ def main(argv: list[str] | None = None) -> int:
     cfg = config.load_yaml(config.CONFIG_DIR / "catchments.yaml")
     dem, tr, cover, soil = load(cfg["bbox"])
     print(f"grid {dem.shape}", file=sys.stderr)
-    flw = pyflwdir.from_dem(dem, nodata=-9999.0, transform=tr, latlon=True, outlets="edge")
+    release = overture.latest_release()
+    ways = overture.waterways(cfg["bbox"], release)
+    mapped = streams.cells([v["geometry"] for v in ways], dem.shape, tr) & (dem > -9000)
+    # Burned terrain only steers the water; every height and slope below is from the original.
+    burned = streams.burn(dem, mapped, cfg["burn_streams_m"])
+    flw = pyflwdir.from_dem(burned, nodata=-9999.0, transform=tr, latlon=True, outlets="edge")
     upa, dist = flw.upstream_area("km2"), flw.stream_distance(unit="m")
     slope = smooth_slope(dem, tr)
     cn, group = curve_numbers(cover, soil, cfg)
@@ -243,10 +276,13 @@ def main(argv: list[str] | None = None) -> int:
     d.mkdir(parents=True, exist_ok=True)
     (d / "catchments.json").write_text(json.dumps({
         "method": "SCS curve number by land/soil class, Clark unit hydrograph on the catchment's own "
-                  "time-area curve; uncalibrated", "step_h": hy.STEP_H, "catchments": out}) + "\n",
+                  "time-area curve; uncalibrated", "step_h": hy.STEP_H,
+        "rivers": f"OpenStreetMap via Overture Maps {release}",
+        "catchments": out}) + "\n",
         encoding="utf-8")
     (d / "catchments.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}) + "\n",
                                           encoding="utf-8")
+    (d / "rivers.geojson").write_text(json.dumps(rivers(ways, feats)) + "\n", encoding="utf-8")
     return 0
 
 

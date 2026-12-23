@@ -391,7 +391,12 @@
     // Scheduled forecast first, then the live one from current rain, refreshed every 10 minutes.
     getJson("data/catchments/forecast.json").then((d) => { if (!CF) { CF = d; renderCatchments(); } }).catch(() => {});
     let lastLive = 0;
-    const goLive = () => { lastLive = Date.now(); FimanLive.run(C.catchments).then((d) => { CF = d; liveFailed = false; renderCatchments(); })
+    // The satellite picture can show rain that the weather models miss; the map page counts it too.
+    const seenBySatellite = () => FimanLive.satellite().then((s) =>
+      C.catchments.filter((c) => c.band_points.some(([la, lo]) => s.rainAt(la, lo))).map((c) => c.id))
+      .catch((err) => { console.error(err); return []; });
+    const goLive = () => { lastLive = Date.now(); Promise.all([FimanLive.run(C.catchments), seenBySatellite()])
+      .then(([d, seen]) => { CF = { ...d, event: FimanLive.event(d.catchments, seen) }; liveFailed = false; renderCatchments(); })
       .catch((err) => { console.error(err); liveFailed = true; renderCatchments(); }); };
     setInterval(() => { if (C && !document.hidden && Date.now() - lastLive >= 600e3) goLive(); }, 20e3);
     getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});

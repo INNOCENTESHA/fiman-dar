@@ -3,7 +3,7 @@
 name: Catchment response
 on:
   pull_request:
-    paths: ["src/fiman/catchments/**", "web/live.js", "scripts/check_live.mjs", "config/catchments.yaml", ".github/workflows/catchments.yml"]
+    paths: ["src/fiman/catchments/**", "src/fiman/library/streams.py", "src/fiman/library/overture.py", "web/live.js", "scripts/check_live.mjs", "config/catchments.yaml", ".github/workflows/catchments.yml"]
   workflow_dispatch:
 permissions:
   contents: read

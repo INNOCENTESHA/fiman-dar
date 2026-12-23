@@ -16,6 +16,9 @@ ground is as dangerous as 50 mm after a wet week.
 ## Method
 
 1. **Outline.** Each catchment is traced upstream from its river mouth on Copernicus GLO-30 terrain.
+   OpenStreetMap's rivers, streams and canals (read through Overture Maps) are first **burned in**:
+   the cells under them are lowered by 10 m, so the water follows the mapped channel. See
+   [Following the mapped rivers](#following-the-mapped-rivers).
 2. **Time of concentration (Tc)**, the time for water to arrive from the farthest point. Formulas
    are known to disagree widely (Grimaldi et al., 2012; Michailidi et al., 2018), so five are
    used: Giandotti, Kirpich, Bransby-Williams, NRCS lag and the velocity method. The median is
@@ -37,20 +40,43 @@ ground is as dangerous as 50 mm after a wet week.
 Design rain is `h = K(T) x 36.44 x d^0.25` mm from the airport record (De Paola et al., 2014), with
 areal reduction as in the 2018 Deltares model.
 
+## Following the mapped rivers
+
+GLO-30 sees roofs, trees and bridge decks as ground, and the coastal plain is almost flat, so rivers
+traced from it alone leave their real beds. Burning fixes the direction of flow. The lowered terrain is
+used **only** for that: heights, slopes and flood depths come from the original terrain. The same is done
+for the "Will your home flood?" water levels (`src/fiman/library/`).
+
+| Mapped river and stream cells within 60 m of a modelled channel (0.5 km² or more upstream) | |
+|---|--:|
+| terrain alone | 71% |
+| burned by 5 m | 88% |
+| burned by 10 m (used) | 90% |
+| burned by 20 m | 90% |
+
+What changed: the river called Mapinga here reaches the sea about 1.5 km south-east of where the terrain
+put it, so its outlet was moved. Msimbazi grew from 262.9 to 263.6 km², Mbezi from 59.8 to 61.9 and
+Kizinga from 253.5 to 260.0; the others changed by less than 2%. Most normal-ground 25-year peaks
+moved by about 3% or less, Msimbazi by 5% and Kizinga by 8%.
+
+Limits: about 870 km of mapped drains and ditches are left out, because most are a metre or two wide and
+the grid cells are 30 m. Streams missing from OpenStreetMap still follow the terrain. The rain-driven depth
+forecast (LISFLOOD-FP) uses the original terrain, because lowered cells would hold water that is not there.
+
 ## Results
 
 | Catchment | Area (km²) | Longest path (km) | Built-up | Tc, median (h) | Tc, five methods (h) | Lag (h) |
 |---|--:|--:|--:|--:|--:|--:|
-| Mapinga coast river * | 565.7 | 109.7 | 2% | 26.8 | 25 to 47 | 16.1 |
-| Mpiji | 455.7 | 108.1 | 6% | 24.1 | 22 to 47 | 14.4 |
-| Boko / Mbweni * | 96.5 | 25.2 | 17% | 8.8 | 6 to 11 | 5.3 |
-| Tegeta | 51.3 | 24.4 | 31% | 7.7 | 5 to 11 | 4.6 |
-| Mbezi | 59.8 | 28.8 | 32% | 8.5 | 6 to 13 | 5.1 |
-| Msimbazi (whole) | 262.9 | 51.2 | 38% | 12.9 | 12 to 22 | 7.8 |
-| Upper Msimbazi (Kinyerezi) | 152.8 | 34.9 | 18% | 8.9 | 8 to 15 | 5.3 |
-| Kizinga | 253.5 | 49.3 | 46% | 13.9 | 10 to 20 | 8.3 |
-| Mzinga | 895.2 | 115.7 | 8% | 28.1 | 24 to 48 | 16.9 |
-| Kigamboni coast river * | 129.3 | 28.0 | 2% | 14.2 | 9 to 17 | 8.5 |
+| Mapinga coast river * | 557.3 | 108.4 | 2% | 26.3 | 24 to 46 | 15.8 |
+| Mpiji | 455.7 | 105.5 | 6% | 23.4 | 22 to 46 | 14.1 |
+| Boko / Mbweni * | 96.3 | 25.1 | 18% | 8.8 | 6 to 11 | 5.3 |
+| Tegeta | 51.2 | 24.4 | 31% | 7.7 | 5 to 11 | 4.6 |
+| Mbezi | 61.9 | 28.8 | 33% | 8.7 | 6 to 13 | 5.2 |
+| Msimbazi (whole) | 263.6 | 48.2 | 38% | 12.3 | 11 to 20 | 7.4 |
+| Upper Msimbazi (Kinyerezi) | 152.8 | 33.4 | 18% | 8.6 | 7 to 14 | 5.2 |
+| Kizinga | 260.0 | 48.8 | 46% | 13.7 | 10 to 20 | 8.2 |
+| Mzinga | 895.2 | 113.1 | 8% | 27.6 | 23 to 46 | 16.6 |
+| Kigamboni coast river * | 129.3 | 27.7 | 2% | 14.0 | 9 to 17 | 8.4 |
 
 \* The outline comes from the terrain; the local river name still has to be confirmed.
 
@@ -59,31 +85,31 @@ areal reduction as in the 2018 Deltares model.
 
 | Catchment | Peak (m³/s) | Peak per km² | Hours from start of storm to peak | Peak if the rain falls only on the lower / middle / upper part |
 |---|--:|--:|--:|--:|
-| Mapinga coast river * | 196 | 0.35 | 21.0 | 122 / 146 / 52 |
-| Mpiji | 181 | 0.40 | 17.5 | 79 / 144 / 61 |
-| Boko / Mbweni * | 117 | 1.22 | 9.75 | 25 / 97 / 39 |
-| Tegeta | 72 | 1.41 | 8.25 | 29 / 54 / 17 |
-| Mbezi | 67 | 1.12 | 10.75 | 18 / 39 / 40 |
-| Msimbazi (whole) | 241 | 0.92 | 13.0 | 67 / 193 / 107 |
-| Upper Msimbazi (Kinyerezi) | 172 | 1.13 | 10.0 | 73 / 120 / 69 |
-| Kizinga | 237 | 0.94 | 14.0 | 102 / 170 / 94 |
-| Mzinga | 308 | 0.34 | 24.25 | 157 / 232 / 126 |
-| Kigamboni coast river * | 105 | 0.81 | 13.25 | 23 / 91 / 30 |
+| Mapinga coast river * | 196 | 0.35 | 20.5 | 124 / 146 / 51 |
+| Mpiji | 179 | 0.39 | 17.5 | 97 / 135 / 63 |
+| Boko / Mbweni * | 119 | 1.24 | 9.75 | 21 / 99 / 42 |
+| Tegeta | 72 | 1.42 | 8.25 | 28 / 55 / 17 |
+| Mbezi | 66 | 1.07 | 11.0 | 21 / 37 / 40 |
+| Msimbazi (whole) | 257 | 0.98 | 12.5 | 73 / 202 / 108 |
+| Upper Msimbazi (Kinyerezi) | 180 | 1.18 | 9.5 | 75 / 127 / 66 |
+| Kizinga | 262 | 1.01 | 14.0 | 69 / 199 / 112 |
+| Mzinga | 311 | 0.35 | 23.75 | 171 / 229 / 122 |
+| Kigamboni coast river * | 107 | 0.83 | 13.25 | 23 / 93 / 31 |
 
 **Effect of ground wetness**
 
 | Catchment | 25-year peak: dry | normal | wet | 24 h rain to reach Watch: dry | normal | wet | 24 h rain to reach Evacuate: wet |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| Mapinga coast river * | 176 | 389 | 562 | 113 | 70 | 48 | 90 |
-| Mpiji | 158 | 334 | 470 | 112 | 71 | 49 | 92 |
-| Boko / Mbweni * | 98 | 199 | 274 | 116 | 74 | 52 | 97 |
-| Tegeta | 64 | 122 | 164 | 115 | 75 | 54 | 100 |
-| Mbezi | 61 | 117 | 163 | 115 | 75 | 54 | 98 |
-| Msimbazi (whole) | 215 | 402 | 539 | 109 | 72 | 52 | 96 |
-| Upper Msimbazi (Kinyerezi) | 141 | 295 | 407 | 116 | 73 | 51 | 96 |
-| Kizinga | 227 | 397 | 516 | 107 | 72 | 53 | 98 |
-| Mzinga | 277 | 608 | 867 | 112 | 70 | 48 | 90 |
-| Kigamboni coast river * | 89 | 190 | 266 | 117 | 74 | 51 | 95 |
+| Mapinga coast river * | 176 | 387 | 559 | 113 | 70 | 48 | 90 |
+| Mpiji | 159 | 336 | 472 | 112 | 71 | 49 | 92 |
+| Boko / Mbweni * | 100 | 201 | 278 | 116 | 74 | 52 | 97 |
+| Tegeta | 64 | 122 | 165 | 115 | 75 | 54 | 100 |
+| Mbezi | 62 | 118 | 163 | 115 | 75 | 54 | 98 |
+| Msimbazi (whole) | 226 | 421 | 566 | 109 | 72 | 52 | 96 |
+| Upper Msimbazi (Kinyerezi) | 145 | 304 | 420 | 116 | 73 | 51 | 96 |
+| Kizinga | 246 | 427 | 554 | 107 | 72 | 53 | 98 |
+| Mzinga | 280 | 613 | 875 | 112 | 70 | 48 | 90 |
+| Kigamboni coast river * | 90 | 193 | 271 | 117 | 74 | 51 | 95 |
 
 What this means for FIMAN:
 
@@ -103,15 +129,15 @@ should agree any change.
 
 | Check | Published | FIMAN |
 |---|--:|--:|
-| Msimbazi area (km²) | 268 (Deltares, 2018) | 263 |
-| Tc, main Msimbazi branch (h) | 9.8, for 173 km² (World Bank, 2016) | 8.9, for 153 km² |
-| 25-year peak at the mouth (m³/s) | 350 to 600 (Deltares) | 402 normal, 539 wet |
+| Msimbazi area (km²) | 268 (Deltares, 2018) | 264 |
+| Tc, main Msimbazi branch (h) | 9.8, for 173 km² (World Bank, 2016) | 8.6, for 153 km² |
+| 25-year peak at the mouth (m³/s) | 350 to 600 (Deltares) | 421 normal, 566 wet |
 | 25-year runoff share | 0.51 dry, 0.66 wet (Deltares) | 0.33 dry, 0.58 normal, 0.77 wet |
-| 26 October 2017 peak (m³/s), dry start | almost 400 (Deltares) | 305 |
+| 26 October 2017 peak (m³/s), dry start | almost 400 (Deltares) | 320 |
 | 26 October 2017 runoff share, dry start | 0.35 (Deltares) | 0.38 |
 
 For October 2017, FIMAN used the 151 mm recorded at Ardhi University over the whole catchment, with a
-design-storm pattern. Station totals ranged from 105 to 213 mm, which gives 148 to 557 m³/s.
+design-storm pattern. Station totals ranged from 105 to 213 mm, which gives 155 to 585 m³/s.
 
 These are comparisons with other **models**. The Deltares authors also had too few flow records to
 calibrate theirs. Agreement shows the results are plausible, not that they are correct.
@@ -120,10 +146,10 @@ calibrate theirs. Agreement shows the results are plausible, not that they are c
 
 - **Soil is the largest uncertainty tested.** iSDAsoil puts 77 to 99% of each catchment in soil
   group C. The World Bank study used group B for the whole city. Treating those soils as B lowers the
-  25-year normal-ground peak from 402 to 248 m³/s for Msimbazi and from 608 to 362 for Mzinga. The
+  25-year normal-ground peak from 421 to 280 m³/s for Msimbazi and from 613 to 366 for Mzinga. The
   World Bank study also describes Kizinga and Mzinga as well-drained sand, which the soil map does not
   show, so their flows may be too high.
-- Tc alone moves the Msimbazi 25-year peak between 269 and 434 m³/s. The formulas were mostly
+- Tc alone moves the Msimbazi 25-year peak between 290 and 465 m³/s. The formulas were mostly
   developed on much smaller catchments, so Mzinga, Mpiji and Mapinga are the least certain.
 - Design rain comes from one station, at the airport.
 - NRCS no longer recommends five-day rain as a measure of wetness and treats the dry-to-wet range as
@@ -147,7 +173,7 @@ more floods. Then Tc, storage and curve numbers can be fitted on some floods and
 - Grimaldi et al. (2012), Time of concentration: a paradox in modern hydrology, Hydrological Sciences Journal.
 - Michailidi et al. (2018), Timing the time of concentration: shedding light on a paradox, Hydrological Sciences Journal.
 - USDA, TR-55 and National Engineering Handbook part 630 (curve numbers, lag, unit hydrograph).
-- Data: Copernicus GLO-30, ESA WorldCover 2021, iSDAsoil, Open-Meteo.
+- Data: Copernicus GLO-30, ESA WorldCover 2021, iSDAsoil, Open-Meteo, rivers and streams © OpenStreetMap contributors (ODbL) through Overture Maps.
 
 ## Live on the public map
 

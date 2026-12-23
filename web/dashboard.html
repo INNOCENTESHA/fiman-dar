@@ -28,7 +28,7 @@
     header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 20px;
              background: var(--surface-1); border-bottom: 1px solid var(--border); }
     header h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
-    header a, header button { font-size: 13px; color: var(--series-1); background: none; border: 1px solid var(--border);
+    header a, header button { font: inherit; font-size: 13px; color: var(--series-1); background: none; border: 1px solid var(--border);
                               border-radius: 6px; padding: 5px 10px; text-decoration: none; cursor: pointer; }
     main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
@@ -58,6 +58,16 @@
     details { margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
     details summary { cursor: pointer; }
     .muted { color: var(--text-secondary); font-size: 12px; }
+    .scroll { overflow-x: auto; }
+    .scroll table { min-width: 560px; }
+    .banner { padding: 14px 18px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
+    .banner b { display: block; font-size: 20px; margin-bottom: 2px; }
+    .banner.none { background: #e6f4ea; color: #1e7b34; }
+    .banner.rain { background: #e8eefc; color: #2847a0; }
+    .banner.watch { background: #fff4ce; color: #6b4f00; }
+    .banner.warning { background: #ffe0cc; color: #8a3500; }
+    .banner.evacuate { background: #ffd6d6; color: #a10000; }
+    .banner.wait { background: var(--surface-1); color: var(--text-secondary); border: 1px solid var(--border); }
     .empty { color: var(--text-secondary); font-size: 13px; padding: 20px 0; }
   </style>
 </head>
@@ -68,46 +78,54 @@
     <button id="lang"></button>
   </header>
   <main>
-    <section class="tiles wide" id="tiles"></section>
+    <section class="wide">
+      <div id="event" class="banner wait" role="status"></div>
+      <p class="muted" id="catLive"></p>
+    </section>
+    <section class="card wide">
+      <h2 data-t="catHead"></h2>
+      <p class="sub" data-t="catSub"></p>
+      <div class="scroll" id="catTable"></div>
+    </section>
     <section class="card wide">
       <h2 data-t="rainHead"></h2>
       <p class="sub" data-t="rainSub"></p>
       <div class="legend" id="rainLegend"></div>
       <div id="rainChart"></div>
-      <details><summary data-t="table"></summary><div id="rainTable"></div></details>
+      <details><summary data-t="table"></summary><div class="scroll" id="rainTable"></div></details>
     </section>
-    <section class="card">
+    <section class="card wide">
+      <h2 data-t="depthHead"></h2>
+      <p class="sub" id="depthLine"></p>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <!-- Only shown when the flood depth model has run. -->
+    <section class="card depth" hidden>
       <h2 data-t="areaHead"></h2>
       <p class="sub" data-t="areaSub"></p>
       <div id="areaChart"></div>
-      <details><summary data-t="table"></summary><div id="areaTable"></div></details>
+      <details><summary data-t="table"></summary><div class="scroll" id="areaTable"></div></details>
     </section>
-    <section class="card">
+    <section class="card depth" hidden>
       <h2 data-t="bldHead"></h2>
       <p class="sub" data-t="bldSub"></p>
       <div id="bldChart"></div>
     </section>
-    <section class="card">
+    <section class="card depth" hidden>
       <h2 data-t="spotHead"></h2>
       <p class="sub" data-t="spotSub"></p>
       <div id="spotChart"></div>
-      <details><summary data-t="table"></summary><div id="spotTable"></div></details>
+      <details><summary data-t="table"></summary><div class="scroll" id="spotTable"></div></details>
     </section>
-    <section class="card">
+    <section class="card depth" hidden>
       <h2 data-t="distHead"></h2>
       <p class="sub" data-t="distSub"></p>
-      <div id="distTable"></div>
+      <div class="scroll" id="distTable"></div>
     </section>
     <section class="card wide">
       <h2 data-t="gaugeHead"></h2>
       <p class="sub" data-t="gaugeSub"></p>
-      <div id="gaugeTable"></div>
-    </section>
-    <section class="card wide">
-      <h2 data-t="catHead"></h2>
-      <p class="sub" data-t="catSub"></p>
-      <p class="sub" id="catLive"></p>
-      <div id="catTable" style="overflow-x:auto"></div>
+      <div class="scroll" id="gaugeTable"></div>
     </section>
     <p class="muted wide" id="caveat"></p>
   </main>
@@ -116,8 +134,11 @@
   <script>
     const T = {
       sw: {
-        title: "Dashibodi ya mafuriko: Dar es Salaam na maeneo jirani", toMap: "Ramani", other: "English",
-        table: "Onyesha jedwali",
+        title: "Takwimu za mafuriko: Dar es Salaam", toMap: "Ramani", other: "English",
+        table: "Onyesha jedwali", depthHead: "Utabiri wa kina cha maji", rain24: "Mvua saa 24 (mm)", flowNow: "Sasa (m³/s)",
+        quietDepth: (mm, t) => `Modeli ya kina haikuhitajika: mvua kubwa zaidi ya saa 24 ni mm ${mm}, chini ya mm ${t} zinazohitajika.`,
+        ranDepth: "Modeli ya LISFLOOD-FP kwa eneo lote.", noLive: "Mvua ya sasa haipatikani. Itajaribu tena baada ya dakika chache.", loading: "Inapakia mvua ya sasa…",
+        caveat: "Mifereji na makalvati hayamo kwenye modeli, na modeli za hali ya hewa zina nafasi ya km 10 hadi 25. Tumia makadirio haya kama mwongozo. Tahadhari rasmi hutolewa na TMA.",
         rainHead: "Mvua kwa saa (wastani wa eneo lote)", rainSub: "Siku 2 zilizopita na siku 3 zijazo, kwa kila modeli ya hali ya hewa (Open-Meteo). Mstari wa wima = sasa.",
         areaHead: "Eneo lenye maji ya kina cha m 0.3 au zaidi", areaSub: "Kila saa 6, modeli ya LISFLOOD-FP (km²)",
         bldHead: "Majengo yenye maji ya m 0.3 au zaidi", bldSub: "Kila saa 6 (majengo ya Overture Maps)",
@@ -126,10 +147,10 @@
         gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
         catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: bado hayajalinganishwa na vipimo vya mito.",
         cat: "Bonde", ground: "Udongo", lag: "Muda wa kilele baada ya mvua (saa)", cpeak: "Kilele cha utabiri (m³/s)", need: "Mvua ya saa 6 kufikia Tahadhari (mm)",
-        grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hatari kubwa" },
+        grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
         tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
-        tBld: "Majengo yenye maji m 0.3+", tRun: "Modeli ya mafuriko", ran: "Imeendeshwa", skipped: "Haikuhitajika",
-        skipNote: (t) => `Mvua haijafika mm ${t} kwa saa 24 popote`, updated: "Imesasishwa", liveRain: "Kutoka mvua ya sasa, imesasishwa",
+        tBld: "Majengo yenye maji m 0.3+",
+        updated: "Imesasishwa",
         hour: "Saa", mm: "mm/saa", km2: "km²", bld: "majengo", depth: "Kina (m)", peak: "Kilele",
         district: "Wilaya", b03: "m 0.3+", b1: "m 1+", river: "Kituo", now: "Sasa", fpeak: "Kilele cha utabiri",
         level: "Hali", noData: "Hakuna data bado.", noFlood: "Hakuna mafuriko yanayotarajiwa katika kipindi hiki.",
@@ -137,8 +158,11 @@
         levels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Madogo", moderate: "Wastani", major: "Makubwa" },
       },
       en: {
-        title: "Flood dashboard: Dar es Salaam and neighbouring areas", toMap: "Map", other: "Kiswahili",
-        table: "Show table",
+        title: "Flood statistics: Dar es Salaam", toMap: "Map", other: "Kiswahili",
+        table: "Show table", depthHead: "Flood depth forecast", rain24: "Rain 24 h (mm)", flowNow: "Now (m³/s)",
+        quietDepth: (mm, t) => `The depth model was not needed: the wettest 24 hours is ${mm} mm, below the ${t} mm that starts it.`,
+        ranDepth: "LISFLOOD-FP model over the whole region.", noLive: "Current rain is not available. Trying again in a few minutes.", loading: "Loading current rain…",
+        caveat: "Drains and culverts are not in the model, and the weather models are 10 to 25 km apart. Use these estimates as guidance. Official warnings come from TMA.",
         rainHead: "Hourly rain (average over the region)", rainSub: "Last 2 days and next 3 days, per weather model (Open-Meteo). Vertical line = now.",
         areaHead: "Area under 0.3 m of water or more", areaSub: "Every 6 hours, LISFLOOD-FP model (km²)",
         bldHead: "Buildings in 0.3 m of water or more", bldSub: "Every 6 hours (Overture Maps buildings)",
@@ -149,8 +173,8 @@
         cat: "Catchment", ground: "Soil", lag: "Lag from rain to peak (h)", cpeak: "Forecast peak (m³/s)", need: "6-hour rain to reach Watch (mm)",
         grounds: { dry: "Dry", normal: "Normal", wet: "Wet" }, alerts: { none: "Normal", watch: "Watch", warning: "Warning", evacuate: "Extreme" },
         tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
-        tBld: "Buildings in 0.3 m+", tRun: "Flood model", ran: "Ran", skipped: "Not needed",
-        skipNote: (t) => `No place reached ${t} mm in 24 hours`, updated: "Updated", liveRain: "From current rain, updated",
+        tBld: "Buildings in 0.3 m+",
+        updated: "Updated",
         hour: "Time", mm: "mm/h", km2: "km²", bld: "buildings", depth: "Depth (m)", peak: "Peak",
         district: "District", b03: "0.3 m+", b1: "1 m+", river: "Site", now: "Now", fpeak: "Forecast peak",
         level: "Status", noData: "No data yet.", noFlood: "No flooding expected in this period.",
@@ -268,18 +292,25 @@
     // ---------- render
     let S = null, G = null, W = null, C = null, CF = null;
     const ALERT_COLOUR = { none: "--good", watch: "--warning", warning: "--serious", evacuate: "--critical" };
+    let liveFailed = false;
     function renderCatchments() {
-      const t = T[lang];
-      if (!C) { $("catTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
+      const t = T[lang], isLive = CF && CF.event, box = $("event");
+      if (isLive) {
+        const b = FimanLive.banner(CF.event, lang), head = document.createElement("b");
+        head.textContent = b.head;
+        box.className = "banner " + b.tone;
+        box.replaceChildren(head, ...b.lines.flatMap((x, i) => i ? [document.createElement("br"), x] : [x]));
+      } else { box.className = "banner wait"; box.textContent = liveFailed ? t.noLive : t.loading; }
       const at = CF && (CF.fetched_at ? new Date(CF.fetched_at).toISOString() : CF.generated_at);
-      $("catLive").textContent = at ? `${CF.fetched_at ? t.liveRain : t.updated}: ${when(at, { dateStyle: "medium", timeStyle: "short" })}` : "";
-      $("catTable").innerHTML = table([t.cat, "km²", t.lag, t.ground, t.need, t.cpeak, t.peak, t.level], C.catchments.map((c) => {
+      $("catLive").textContent = at ? `${t.updated}: ${when(at, { dateStyle: "medium", timeStyle: "short" })}` : "";
+      if (!C) { $("catTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
+      const flow = (q) => q == null ? "–" : FimanLive.flowText(q);
+      $("catTable").innerHTML = table([t.cat, t.level, t.rain24, t.flowNow, t.cpeak, t.ground, t.need, t.lag, "km²"], C.catchments.map((c) => {
         const f = CF && CF.catchments.find((x) => x.id === c.id), lv = (f && f.level) || "none";
-        return [esc(c.name), nf(c.area_km2), nf(c.lag_h, 1),
-          f ? `${t.grounds[f.ground]} <span class="muted">${nf(f.rain_5day_before_mm)} mm</span>` : "–",
-          f ? nf(f.thresholds_now_mm.watch["6"]) : "–", f ? nf(f.peak_m3s) : "–", f && f.peak_m3s >= 1 ? esc(short(f.peak_time_utc)) : "–",
-          f ? `<span class="status"><i style="background:var(${ALERT_COLOUR[lv]})"></i>${t.alerts[lv]}</span>` : "–"];
-      }), [1, 2, 4, 5]);
+        return [esc(FimanLive.nameOf(c, lang)), f ? `<span class="status"><i style="background:var(${ALERT_COLOUR[lv]})"></i>${t.alerts[lv]}</span>` : "–",
+          f ? nf(f.last_24h_mm, 1) : "–", flow(f && f.now_m3s), flow(f && f.peak_m3s) + (f && f.peak_m3s >= 1 ? ` <span class="muted">${esc(short(f.peak_time_utc))}</span>` : ""),
+          f ? t.grounds[f.ground] : "–", f ? nf(f.thresholds_now_mm.watch["6"]) : "–", nf(c.lag_h, 1), nf(c.area_km2)];
+      }), [2, 3, 4, 6, 7, 8]);
     }
     function render() {
       const t = T[lang];
@@ -287,16 +318,14 @@
       document.documentElement.lang = lang;
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
-      if (!S) { $("tiles").innerHTML = `<div class="empty">${t.noData}</div>`; renderGauges(); return; }
+      if (!S) { $("depthLine").textContent = t.noData; $("caveat").textContent = t.caveat; renderGauges(); return; }
       const d = S.decision || {}, ran = S.ran;
-      const statusColour = ran ? "--series-1" : "--good";
-      const tile = (k, v, n) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n || ""}</div></div>`;
-      $("tiles").innerHTML =
-        tile(t.tRain24, `${nf(d.max_24h_mm, 0)} mm`, `${t.tPast} ${nf(d.max_24h_past_mm, 0)} · ${t.tFc} ${nf(d.max_24h_forecast_mm, 0)}`) +
-        tile(t.tArea, ran ? `${nf(S.flooded_km2[">=0.3m"], 1)} km²` : "–", ran ? "" : t.noFlood) +
-        tile(t.tBld, ran && S.buildings ? nf(S.buildings[">=0.3m"]) : "–", "") +
-        tile(t.tRun, `<span class="status"><i style="background:var(${statusColour})"></i>${ran ? t.ran : t.skipped}</span>`,
-          (ran ? "" : t.skipNote(d.trigger_mm) + ". ") + `${t.updated}: ${when(S.generated_at, { dateStyle: "medium", timeStyle: "short" })}`);
+      const tile = (k, v) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+      $("depthLine").textContent = (ran ? t.ranDepth : t.quietDepth(d.max_24h_mm, d.trigger_mm)) +
+        ` ${t.updated}: ${when(S.generated_at, { dateStyle: "medium", timeStyle: "short" })}.`;
+      document.querySelectorAll(".depth").forEach((x) => { x.hidden = !ran; });
+      $("tiles").innerHTML = !ran ? "" : tile(t.tRain24, `${nf(d.max_24h_mm, 0)} mm`) +
+        tile(t.tArea, `${nf(S.flooded_km2[">=0.3m"], 1)} km²`) + tile(t.tBld, S.buildings ? nf(S.buildings[">=0.3m"]) : "–");
 
       // rain per model (region mean)
       const times = S.rain.times_utc, models = Object.keys(S.rain.region);
@@ -337,20 +366,21 @@
       $("distTable").innerHTML = ds.length
         ? table([t.district, t.b03, t.b1], ds.map((r) => [esc(r.name), nf(r.buildings), nf(r.buildings_1m)]), [1, 2])
         : `<div class="empty">${ran ? t.noData : t.noFlood}</div>`;
-      $("caveat").textContent = S.caveat || "";
+      $("caveat").textContent = t.caveat;
       renderGauges();
     }
     function renderGauges() {
       const t = T[lang];
       if (!G) { $("gaugeTable").innerHTML = `<div class="empty">${t.noData}</div>`; return; }
       const lv = (l) => l ? `<span class="status"><i style="background:var(${LEVEL_COLOUR[l]})"></i>${t.levels[l]}</span>` : "–";
-      $("gaugeTable").innerHTML = table(["", "GloFAS", t.fpeak, t.level, "Wflow", t.fpeak, t.level],
+      const date = (x) => x ? `<span class="muted">${esc(when(x + "T12:00", { day: "numeric", month: "short" }))}</span>` : "";
+      const peak = (q, x) => `${nf(q, 1)} ${date(x)}`;
+      $("gaugeTable").innerHTML = table([t.river, ...["GloFAS", "Wflow"].flatMap((m) => [`${m}: ${t.now}`, `${m}: ${t.fpeak}`, t.level])],
         G.gauges.map((g) => {
           const w = W && W.gauges.find((x) => x.id === g.id);
-          return [esc(g.name), nf(g.discharge, 1), `${nf(g.forecast_peak, 1)} <span class="muted">${esc(g.forecast_peak_day || "")}</span>`, lv(g.level),
-            w ? nf(w.discharge, 1) : "–", w ? `${nf(w.forecast_peak, 1)} <span class="muted">${esc(w.forecast_peak_day || "")}</span>` : "–",
-            w ? lv(w.forecast_level || w.level) : "–"];
-        }), [1, 4]);
+          return [esc(FimanLive.placeName(g.name, lang)), nf(g.discharge, 1), peak(g.forecast_peak, g.forecast_peak_day), lv(g.level),
+            w ? nf(w.discharge, 1) : "–", w ? peak(w.forecast_peak, w.forecast_peak_day) : "–", w ? lv(w.forecast_level || w.level) : "–"];
+        }), [1, 2, 4, 5]);
     }
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; localStorage.setItem("fimanLang", lang); render(); };
     render();
@@ -361,7 +391,8 @@
     // Scheduled forecast first, then the live one from current rain, refreshed every 10 minutes.
     getJson("data/catchments/forecast.json").then((d) => { if (!CF) { CF = d; renderCatchments(); } }).catch(() => {});
     let lastLive = 0;
-    const goLive = () => { lastLive = Date.now(); FimanLive.run(C.catchments).then((d) => { CF = d; renderCatchments(); }).catch(console.error); };
+    const goLive = () => { lastLive = Date.now(); FimanLive.run(C.catchments).then((d) => { CF = d; liveFailed = false; renderCatchments(); })
+      .catch((err) => { console.error(err); liveFailed = true; renderCatchments(); }); };
     setInterval(() => { if (C && !document.hidden && Date.now() - lastLive >= 600e3) goLive(); }, 20e3);
     getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});
     getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});

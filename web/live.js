@@ -130,6 +130,37 @@
     return { kind: "quiet", level: null, places: [], raining: [] };
   }
 
+  // ---------- words shared by the map and the dashboard
+  const SW_NAMES = { mapinga: "Mto Mapinga", msimbazi: "Msimbazi (bonde lote)", "msimbazi-upper": "Msimbazi ya juu (Kinyerezi)",
+                     kigamboni: "Mto wa pwani, Kigamboni" };
+  const nameOf = (c, lang) => (lang === "sw" && SW_NAMES[c.id]) || c.name;
+  const placeName = (name, lang) => lang === "sw" ? name.replace(" at ", ", ").replace(" near ", ", karibu na ") : name;
+  const TEXT = {
+    sw: { levels: { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
+      quiet: "Hakuna tukio la mafuriko", quietMore: "Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.",
+      rain: "Mvua inanyesha", rainMore: (p) => `Kwenye: ${p}. Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.`,
+      coming: (l) => `Mafuriko yanatarajiwa: ${l}`, flood: (l) => `Mafuriko sasa: ${l}`, more: (n) => ` na mengine ${n}`,
+      place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}` },
+    en: { levels: { watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
+      quiet: "No flood event", quietMore: "No river is expected to reach Watch level within 3 days.",
+      rain: "Rain is falling", rainMore: (p) => `Over: ${p}. No river is expected to reach Watch level within 3 days.`,
+      coming: (l) => `Flooding expected: ${l}`, flood: (l) => `Flooding now: ${l}`, more: (n) => ` and ${n} more`,
+      place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}` },
+  };
+  const flowText = (q) => q >= 10 ? Math.round(q).toLocaleString() : q < 0.05 ? "0" : q.toFixed(1);
+  const local = (ms, lang, opts) => new Date(ms).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
+    { timeZone: "Africa/Dar_es_Salaam", ...opts });
+  const peakWhen = (r, lang) => local(Date.parse(r.peak_time_utc + "Z"), lang, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  // The one message at the top of each page: colour class, headline and detail lines (plain text).
+  function banner(e, lang) {
+    const t = TEXT[lang], many = e.places.length - 4, rest = many > 0 ? t.more(many) : "";
+    const names = e.places.slice(0, 4).map((r) => nameOf(r, lang)).join(", ") + rest;
+    if (e.kind === "quiet") return { tone: "none", head: t.quiet, lines: [t.quietMore] };
+    if (e.kind === "rain") return { tone: "rain", head: t.rain, lines: [t.rainMore(names)] };
+    return { tone: e.level, head: t[e.kind](t.levels[e.level]),
+             lines: e.places.slice(0, 4).map((r) => t.place(nameOf(r, lang), flowText(r.peak_m3s), peakWhen(r, lang))) };
+  }
+
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   // Live rain, or, for a past moment, the ERA5 record of it.
   function rainUrl(catchments, past) {
@@ -196,8 +227,11 @@
       const x = Math.floor(((lon - b.w) / (b.e - b.w)) * b.size), y = Math.floor(((b.n - lat) / (b.n - b.s)) * b.size);
       return x >= 0 && y >= 0 && x < b.size && y < b.size && px.data[(y * b.size + x) * 4 + 3] > 0;
     };
-    return { time, url: canvas.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
+    let any = false;
+    for (let i = 3; i < px.data.length && !any; i += 4) any = px.data[i] > 0;
+    return { time, any, url: canvas.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
   }
 
-  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, rainUrl, parse, run };
+  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, rainUrl, parse, run,
+           nameOf, placeName, flowText, local, peakWhen, banner };
 });

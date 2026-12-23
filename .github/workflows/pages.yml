@@ -30,12 +30,29 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[open-data]"
+      # The shared free weather quota sometimes refuses GitHub. Then the last good forecast stays on
+      # the site, with its own time, instead of an empty section.
+      - name: Restore the last good rain and river forecasts
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            web/data/forecast.json
+            web/data/gauges.json
+          key: forecasts-latest
+          restore-keys: forecasts-
       - name: Refresh rainfall forecast
         continue-on-error: true
         run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
       - name: River gauges
         continue-on-error: true
         run: python -m fiman.gauges --out web/data/gauges.json > /dev/null
+      - name: Keep the rain and river forecasts for the next run
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            web/data/forecast.json
+            web/data/gauges.json
+          key: forecasts-${{ github.run_id }}-${{ github.run_attempt }}
       # Catchment outlines and response, rebuilt only when the method or its settings change.
       - name: Restore catchments
         id: catchments

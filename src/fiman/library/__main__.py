@@ -3,7 +3,7 @@
     python -m fiman.library --out-dir web/data/library
 
 Steps (all in the cloud runner): Copernicus GLO-30 DEM from Planetary Computer, HAND for every
-river in the area (or one basin when the AOI has an outlet) with pysheds, one flood extent per
+river in the area (or one basin when the AOI has an outlet) with pyflwdir, one flood extent per
 stage, then OpenStreetMap buildings, roads and critical facilities (Overpass API, fetched in
 tiles) are tested against each stage, in total and per district.
 """
@@ -21,7 +21,7 @@ import numpy as np
 
 from fiman import config
 from fiman.library import hand as hand_mod
-from fiman.library import impacts
+from fiman.library import impacts, overture, streams
 
 HIGHWAYS = ("motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|"
             "living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|track")
@@ -133,8 +133,6 @@ ROAD_CLASSES = set(HIGHWAYS.split("|"))
 
 def from_overture(bbox_wsen):
     """Buildings, roads and facilities from Overture Maps (one pass, no Overpass)."""
-    from fiman.library import overture
-
     release = overture.latest_release()
     con = overture._connect()
     lons, lats = overture.buildings(bbox_wsen, release, con)
@@ -202,8 +200,11 @@ def main(argv: list[str] | None = None) -> int:
 
     dem, affine = load_dem(cfg, bbox)
     outlet = to_grid(aoi["outlet"]["lon"], aoi["outlet"]["lat"]) if "outlet" in aoi else None
-    h = hand_mod.compute(dem, affine, crs, outlet, res, cfg["outlet_snap_min_area_km2"],
-                         cfg["stream_min_area_km2"])
+    ways = overture.waterways(bbox, overture.latest_release())
+    mapped = streams.cells([v["geometry"] for v in ways], dem.shape, affine, to_grid)
+    h = hand_mod.compute(dem, affine, outlet, res, cfg["outlet_snap_min_area_km2"],
+                         cfg["stream_min_area_km2"], mapped, cfg["burn_streams_m"],
+                         cfg["mapped_stream_min_area_km2"])
     from fiman.flood_mapping.pc import exclusion_mask
 
     excluded = exclusion_mask(aoi, affine, crs, dem.shape)
@@ -319,7 +320,8 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps({"type": "FeatureCollection", "features": facilities}), encoding="utf-8")
     summary = {
         "aoi": aoi["name"],
-        "method": "HAND (height above nearest drainage) from Copernicus GLO-30 DEM, 30 m, D8 (pysheds)",
+        "method": "HAND (height above nearest drainage) from Copernicus GLO-30 DEM, 30 m, D8 (pyflwdir), "
+                  "with OpenStreetMap rivers and streams burned in",
         "basin_area_km2": round(float(basin.sum()) * res * res / 1e6, 1),
         "area_name": aoi.get("display_name", aoi["name"]),
         "stages": impacts.stage_table(stages, areas, buildings, roads_km, major_km, fac_counts),

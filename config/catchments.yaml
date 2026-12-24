@@ -5,8 +5,9 @@
 # river whose local name still has to be confirmed; the outline itself comes from the terrain.
 bbox: [38.70, -7.35, 39.65, -6.35]   # [west, south, east, north]
 snap_m: 700
+burn_streams_m: 10   # OpenStreetMap rivers and streams are lowered this much to steer the flow
 catchments:
-  - {id: mapinga,        name: Mapinga coast river,       lon: 39.0674, lat: -6.5015, name_checked: false}
+  - {id: mapinga,        name: Mapinga coast river,       lon: 39.0793, lat: -6.5085, name_checked: false}
   - {id: mpiji,          name: Mpiji,                     lon: 39.1210, lat: -6.5690}
   - {id: boko,           name: Boko / Mbweni,             lon: 39.1718, lat: -6.6176, name_checked: false}
   - {id: tegeta,         name: Tegeta,                    lon: 39.2138, lat: -6.6565}

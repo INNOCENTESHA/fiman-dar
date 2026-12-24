@@ -114,3 +114,17 @@ def test_config_is_complete():
     w, s, e, n = CFG["bbox"]
     assert all(w < c["lon"] < e and s < c["lat"] < n for c in CFG["catchments"])
     assert all(len(v) == 4 for v in CFG["curve_numbers"].values())
+
+
+def test_rivers_are_cut_at_the_inner_catchment_first():
+    shapely = pytest.importorskip("shapely")
+    pytest.importorskip("rasterio")
+    from fiman.catchments import build
+
+    box = lambda *b: shapely.geometry.mapping(shapely.box(*b))  # noqa: E731
+    outlines = [{"properties": {"id": "whole", "part_of": None}, "geometry": box(0, 0, 2, 1)},
+                {"properties": {"id": "upper", "part_of": "whole"}, "geometry": box(0, 0, 1, 1)}]
+    ways = [{"class": "river", "name": "A", "geometry": shapely.LineString([(0, 0.5), (3, 0.5)])}]
+    fc = build.rivers(ways, outlines)
+    got = {f["properties"]["catchment"]: shapely.geometry.shape(f["geometry"]).length for f in fc["features"]}
+    assert got == pytest.approx({"upper": 1, "whole": 1, None: 1})

@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/data/catchments
-          key: catchments-${{ hashFiles('src/fiman/catchments/build.py', 'src/fiman/catchments/hydrology.py', 'config/catchments.yaml') }}
+          key: catchments-${{ hashFiles('src/fiman/catchments/build.py', 'src/fiman/catchments/hydrology.py', 'src/fiman/library/streams.py', 'src/fiman/library/overture.py', 'config/catchments.yaml') }}
       - name: Outline catchments and work out their response
         if: steps.catchments.outputs.cache-hit != 'true'
         run: python -m fiman.catchments.build

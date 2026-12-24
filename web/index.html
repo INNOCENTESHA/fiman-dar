@@ -160,7 +160,7 @@
         depth: "Kina (m)",
         lg: { title: "Ufunguo wa ramani", depth: "Kina cha maji (m)", sat: "Maji ya ziada", whatif: "Eneo litakalofurika",
               rain: "Mvua ya saa 24 (mm)", gauge: "Hali ya mto", facility: "Shule / afya: itafurika", facilityOk: "Shule / afya: haitafikiwa",
-              satRain: "Mvua sasa (nyepesi → kubwa)", level: "Bonde la mto", calm: "Kawaida" },
+              satRain: "Mvua sasa (nyepesi → kubwa)", level: "Bonde la mto", calm: "Kawaida", river: "Mto au kijito" },
         whatifHead: "Mito ikipanda?",
         whatifHelp: "Sogeza kuona eneo litakalofurika maji yakipanda juu ya mto:",
         stageLine: (m, km2) => `Maji <b>m ${m}</b> juu ya mto: <b>km² ${km2}</b> zinafurika`,
@@ -210,7 +210,7 @@
         depth: "Depth (m)",
         lg: { title: "Map key", depth: "Water depth (m)", sat: "Extra water", whatif: "Area that would flood",
               rain: "24-hour rain (mm)", gauge: "River status", facility: "School / clinic: floods", facilityOk: "School / clinic: stays dry",
-              satRain: "Rain now (light → heavy)", level: "River catchment", calm: "Normal" },
+              satRain: "Rain now (light → heavy)", level: "River catchment", calm: "Normal", river: "River or stream" },
         whatifHead: "What if the river rises?",
         whatifHelp: "Drag to see what floods when water rises above the river:",
         stageLine: (m, km2) => `Water <b>${m} m</b> above the river: <b>${km2} km²</b> flooded`,
@@ -238,7 +238,7 @@
     let map = null, fcast = null;
     // Live section state: catchments, latest result, satellite picture, chosen catchment and moment.
     let cats = null, live = null, sat = null, liveError = false, livePick = null, shown = null, past = null, liveRun = 0;
-    let catchLayer = null, satLayer = null;
+    let catchLayer = null, riverLayer = null, satLayer = null;
     const EVENTS = { apr: Date.UTC(2024, 3, 23, 18), hid: Date.UTC(2024, 4, 4, 9) };
     const depthColour = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"];
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
@@ -287,7 +287,7 @@
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.json();
     });
-    const SAT_COLOUR = "#6a3d9a", WHATIF_COLOUR = "#17a2b8";
+    const RIVER_COLOUR = "#2f7fc1", SAT_COLOUR = "#6a3d9a", WHATIF_COLOUR = "#17a2b8";
     // Map layers. Catchments, current rain and the depth forecast are always on; every other layer is
     // shown only while its section in the panel is open, so the map stays readable.
     const groups = {}, isOpen = (key) => { const d = document.querySelector(`[data-layer="${key}"]`); return !!d && d.open; };
@@ -320,6 +320,7 @@
       const el = legend.getContainer(), was = el.querySelector("details"), open = was ? was.open : window.innerWidth > 700;
       el.innerHTML = `<details${open ? " open" : ""}><summary>${t.title}</summary><div class="head">${t.level}</div>` +
         Object.entries(levelColour).map(([k, c]) => row(box(c), k === "none" ? t.calm : T[lang].levels[k])).join("") +
+        row(`<span class="sw" style="height:0;border-top:3px solid ${RIVER_COLOUR}"></span>`, t.river) +
         (sat && sat.any ? ramp(t.satRain, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : "") +
         ((fcast && fcast.ran) || isOpen("model") ? ramp(t.depth, depthColour.map((c, i) =>
           [c, `${((model && model.depth_classes_m) || [0.15, 0.3, 0.5, 1, 2])[i]}+`, i > 2 ? "#fff" : "#1d2733"])) : "") +
@@ -391,6 +392,7 @@
         }).join("") + "</tbody>";
       $("liveTable").querySelectorAll("tbody tr").forEach((tr) => { tr.onclick = () => { livePick = tr.dataset.id; renderLive(); }; });
       if (catchLayer) catchLayer.setStyle(catchStyle);
+      if (riverLayer) riverLayer.setStyle(riverStyle);
     }
     // Flow of one catchment: from 24 hours before "now" to 3 days after.
     function drawFlow(r) {
@@ -449,6 +451,12 @@
       const id = f.properties.id, r = live && live.catchments.find((c) => c.id === id), lv = (r && r.level) || "none";
       return { color: levelColour[lv], weight: id === shown ? 3.5 : 1.5, fillColor: levelColour[lv], fillOpacity: lv === "none" ? 0.08 : 0.4 };
     };
+    // OpenStreetMap rivers and streams, the ones the model follows, in the colour of their catchment.
+    const riverStyle = (f) => {
+      const r = live && live.catchments.find((c) => c.id === f.properties.catchment), lv = (r && r.level) || "none";
+      return { color: lv === "none" ? RIVER_COLOUR : levelColour[lv], opacity: 0.9,
+        weight: ((f.properties.class === "stream" ? 1.3 : 2.6) + (lv === "none" ? 0 : 1.5)) * (map.getZoom() < 11 ? 0.55 : 1) };
+    };
     async function refreshLive() {
       if (!cats) return;
       const id = ++liveRun, when = past; // a slower, older answer must not replace a newer one
@@ -486,6 +494,10 @@
       // the inner catchment (upper Msimbazi) goes last, so it can still be clicked
       geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
       catchLayer = L.geoJSON(geo, { style: catchStyle }).addTo(map).bringToBack();
+      getJson("data/catchments/rivers.geojson").then((rivers) => {
+        riverLayer = L.geoJSON(rivers, { style: riverStyle, interactive: false }).addTo(map);
+        map.on("zoomend", () => riverLayer.setStyle(riverStyle));
+      }).catch((err) => console.error("rivers unavailable", err));
       const wide = window.innerWidth > 600; // keep the catchments clear of the panel
       map.fitBounds(catchLayer.getBounds(), { paddingTopLeft: [wide ? 384 : 8, 8], paddingBottomRight: [wide ? 40 : 8, 8] });
       catchLayer.bindTooltip((l) => {

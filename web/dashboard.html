@@ -395,9 +395,15 @@
     const seenBySatellite = () => FimanLive.satellite().then((s) =>
       C.catchments.filter((c) => c.band_points.some(([la, lo]) => s.rainAt(la, lo))).map((c) => c.id))
       .catch((err) => { console.error(err); return []; });
-    const goLive = () => { lastLive = Date.now(); Promise.all([FimanLive.run(C.catchments), seenBySatellite()])
-      .then(([d, seen]) => { CF = { ...d, event: FimanLive.event(d.catchments, seen) }; liveFailed = false; renderCatchments(); })
-      .catch((err) => { console.error(err); liveFailed = true; renderCatchments(); }); };
+    const goLive = () => {
+      lastLive = Date.now();
+      let seen = [];
+      const show = (d) => { CF = { ...d, event: FimanLive.event(d.catchments, seen) }; liveFailed = false; renderCatchments(); };
+      // The satellite service can be slow: show the rain result first and add the picture when it comes.
+      const picture = seenBySatellite();
+      FimanLive.run(C.catchments).then((d) => { show(d); picture.then((ids) => { if (ids.length) { seen = ids; show(d); } }); })
+        .catch((err) => { console.error(err); liveFailed = true; renderCatchments(); });
+    };
     setInterval(() => { if (C && !document.hidden && Date.now() - lastLive >= 600e3) goLive(); }, 20e3);
     getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});
     getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});

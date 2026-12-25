@@ -3,10 +3,11 @@
     python -m fiman.library.prone --library web/data/library --history web/data/flood_history/history.npz \
         --survey dar_es_salaam_historical_flood_extent.json
 
-`library` holds the "what if" water levels (stage_1.0.geojson, ...), `history` the count of rainy seasons in
-which Sentinel-1 saw new water (`fiman.flood_mapping.history`). The survey is the household survey of the
-Climate Risk Database (CC BY 4.0, see docs/flood-prone.md). It only checks the classes and does not shape
-them; the page gets totals, never single homes.
+`library` holds the "what if" water levels (stage_1.0.geojson, ...) and the land that drains to the sea
+without a river (no_river.geojson), where height above a river says nothing. `history` holds the count of
+rainy seasons in which Sentinel-1 saw new water (`fiman.flood_mapping.history`). The survey is the household
+survey of the Climate Risk Database (CC BY 4.0, see docs/flood-prone.md). It only checks the classes and does
+not shape them; the page gets totals, never single homes.
 
 Writes web/prone/prone.png (one colour per class) and prone.json (its corners, and the survey totals).
 """
@@ -25,8 +26,10 @@ from fiman import config
 STAGES_M = (5.0, 3.0, 1.0)  # class 1, 2, 3: at most this far above the nearest river
 RADAR = 4                   # class 4: water in RADAR_SEASONS or more rainy seasons, outside class 2 and 3
 RADAR_SEASONS = 2
+UNCHECKED = 5               # class 5: no river to measure from, so not checked (this is not "safe")
+UNCHECKED_KM2 = 0.1         # smaller patches are left blank
 EDGE_JUMP, EDGE_KM = 10, 1.2  # false water lines up along the edge of a radar picture
-COLOURS = ("#ffffff", "#fbd38a", "#ee8a3a", "#b3243a", "#6a4bb0")
+COLOURS = ("#ffffff", "#fbd38a", "#ee8a3a", "#b3243a", "#6a4bb0", "#8a939c")
 FOLDER = config.CONFIG_DIR.parent / "web" / "prone"
 
 
@@ -37,12 +40,20 @@ def near_edge(seen: np.ndarray, cell_m: float) -> np.ndarray:
     return ndimage.distance_transform_edt(~jump) * cell_m <= EDGE_KM * 1000 if jump.any() else jump
 
 
-def combine(stages: list[np.ndarray], radar: np.ndarray) -> np.ndarray:
+def large(mask: np.ndarray, cell_m: float) -> np.ndarray:
+    """The mask without patches smaller than UNCHECKED_KM2."""
+    label, n = ndimage.label(mask)
+    return mask & (np.bincount(label.ravel(), minlength=n + 1) * cell_m**2 >= UNCHECKED_KM2 * 1e6)[label]
+
+
+def combine(stages: list[np.ndarray], radar: np.ndarray, no_river: np.ndarray | None = None) -> np.ndarray:
     """stages: masks in the order of STAGES_M, each inside the one before."""
     out = np.zeros(radar.shape, dtype="uint8")
+    if no_river is not None:
+        out[no_river] = UNCHECKED
     for k, mask in enumerate(stages, start=1):
         out[mask] = k
-    out[radar & (out < 2)] = RADAR
+    out[radar & ((out < 2) | (out == UNCHECKED))] = RADAR
     return out
 
 
@@ -72,11 +83,13 @@ def build(library: Path, history: Path, survey: Path | None, out: Path, cell_m: 
     w, h = round((x1 - x0) / cell_m), round((y1 - y0) / cell_m)
     grid = Affine((x1 - x0) / w, 0, x0, 0, -(y1 - y0) / h, y1)
 
-    stages = []
-    for stage in STAGES_M:
-        geo = json.loads((library / f"stage_{stage:.1f}.geojson").read_text(encoding="utf-8"))
+    def raster(name: str) -> np.ndarray:
+        geo = json.loads((library / name).read_text(encoding="utf-8"))
         shapes = [warp.transform_geom("EPSG:4326", "EPSG:3857", f["geometry"]) for f in geo["features"]]
-        stages.append(features.rasterize(shapes, (h, w), transform=grid, dtype="uint8") > 0)
+        return features.rasterize(shapes, (h, w), transform=grid, dtype="uint8") > 0
+
+    stages = [raster(f"stage_{stage:.1f}.geojson") for stage in STAGES_M]
+    no_river = large(raster("no_river.geojson"), cell_m)
     with np.load(history) as z:
         a = Affine(*z["affine"])
         wet = (z["seasons_wet"] >= RADAR_SEASONS) & ~near_edge(z["seen"], abs(a.a))
@@ -84,7 +97,7 @@ def build(library: Path, history: Path, survey: Path | None, out: Path, cell_m: 
         warp.reproject(wet.astype("uint8"), radar, src_transform=a, src_crs=str(z["crs"]), dst_transform=grid,
                        dst_crs="EPSG:3857", resampling=warp.Resampling.max)
     height = combine(stages, np.zeros((h, w), dtype=bool))
-    classes = combine(stages, radar > 0)
+    classes = combine(stages, radar > 0, no_river)
 
     out.mkdir(parents=True, exist_ok=True)
     shape = {"width": w, "height": h, "count": 1, "dtype": "uint8"}

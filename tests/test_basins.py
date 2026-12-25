@@ -54,3 +54,16 @@ def test_published_basins_are_whole_rivers_not_boxes():
         step = np.abs(np.diff(ring, axis=0))
         straight = np.where(step.min(axis=1) < 1e-4, step.max(axis=1), 0)
         assert straight.max() < 0.03
+
+
+def test_cut_area_holds_every_outline_the_map_draws():
+    shapely = pytest.importorskip("shapely")
+    read = lambda name: [shapely.geometry.shape(f["geometry"]) for f in  # noqa: E731
+                         json.loads((ROOT / "web" / "prone" / name).read_text(encoding="utf-8"))["features"]]
+    area, = read("region.geojson")
+    assert area.is_valid
+    for outline in read("basins.geojson"):
+        assert outline.buffer(0).difference(area).area < 1e-6  # square degrees: 0.01 km2, from rounding
+    # satellite rain is asked for over all of it (SAT_BOX in web/live.js)
+    west, south, east, north = area.bounds
+    assert west > 37.2 and south > -7.9 and east < 39.6 and north < -6.2

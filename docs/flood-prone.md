@@ -1,16 +1,23 @@
 # Flood-prone areas
 
 The map section "Flood-prone areas" shows where floods are likely in general, not where one is expected today.
-It is one picture, `web/prone/prone.png`, made by `src/fiman/library/prone.py`.
+It is made by `src/fiman/library/prone.py` and saved in `web/prone/`.
+
+## What it covers
+
+Whole river basins, from ridge to sea (`src/fiman/library/basins.py`), not a district, a region or a square. Every river
+that reaches the area around Dar es Salaam is followed up to its ridges on a terrain window of about 340 x 250 km:
+about 24,500 km², of which the Ruvu is 17,600 km². The Rufiji only touches the south-west corner and is left out. The Ruvu is drawn on a coarser grid
+(100 m instead of 40 m). Dashed outlines on the map are basins of 50 km² or more **without** a flood-flow estimate.
 
 ## What the classes mean
 
 | Class | Rule | Homes near the Msimbazi that had ever been flooded |
 |---|---|--:|
-| High risk | up to 1 m above the nearest river | 83% of 6,242 |
-| Medium risk | 1 to 3 m | 43% of 3,816 |
-| Lower risk | 3 to 5 m | 14% of 2,702 |
-| Outside | more than 5 m | 3% of 21,901 |
+| High risk | up to 1 m above the nearest river | 82% of 5,979 |
+| Medium risk | 1 to 3 m | 45% of 3,982 |
+| Lower risk | 3 to 5 m | 15% of 2,797 |
+| Outside | more than 5 m | 3% of 21,903 |
 | Water seen by satellite | elsewhere, new water in at least 2 of 12 rainy seasons | not covered by the survey |
 | Not checked (grey) | land that drains straight to the sea, with no mapped river | only 1 home asked |
 
@@ -19,8 +26,9 @@ It is one picture, `web/prone/prone.png`, made by `src/fiman/library/prone.py`.
 - **Satellite water** comes from 383 Sentinel-1 radar pictures from October 2015 to December 2026
   (`src/fiman/flood_mapping/history.py`). Each is compared with the dry season before it. Cells within 1.2 km of
   the edge of a radar picture are left out, because false water lines up there.
-
-- **Grey is not "safe".** On about 160 km² of coast, such as Msasani, Masaki and Upanga, water runs straight to the
+- Radar pictures were only searched inside 38.70 to 39.60 E and 6.35 to 7.30 S, so satellite water is missing further
+  up the Ruvu and in the far south.
+- **Grey is not "safe".** Along the coast, such as Msasani, Masaki and Upanga, water runs straight to the
   sea, so there is no river to measure height from. Patches under 0.1 km² are left blank.
 
 ## The check with residents

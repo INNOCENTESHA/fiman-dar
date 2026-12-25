@@ -10,15 +10,16 @@ import numpy as np
 from fiman.library.streams import burn
 
 
-def compute(dem: np.ndarray, affine, outlet_xy: tuple[float, float] | None, resolution_m: float,
+def compute(dem: np.ndarray, affine, outlet_xy: tuple[float, float] | None, resolution_m: float | None,
             outlet_snap_min_area_km2: float, stream_min_area_km2: float,
             mapped: np.ndarray | None = None, burn_m: float = 0.0,
             mapped_min_area_km2: float = 0.5) -> dict:
     """Return HAND (NaN outside the area), the area mask, stream mask and drained area (km2).
 
-    dem is on a metric grid. With an outlet, the area is the basin upstream of it; without, all land
-    in the grid. With a mask of mapped streams, these are burned in to steer the flow, and count as
-    channels from a smaller drained area on. Heights are always measured on the original terrain.
+    dem is on a metric grid, or on a lon/lat one when resolution_m is None. With an outlet, the area is
+    the basin upstream of it; without, all land in the grid. With a mask of mapped streams, these are
+    burned in to steer the flow, and count as channels from a smaller drained area on. Heights are always
+    measured on the original terrain.
     """
     import pyflwdir
 
@@ -27,9 +28,12 @@ def compute(dem: np.ndarray, affine, outlet_xy: tuple[float, float] | None, reso
     z = np.where(land, dem, nodata).astype("float32")
     if mapped is None:
         mapped = np.zeros(z.shape, dtype=bool)
-    flw = pyflwdir.from_dem(burn(z, mapped & land, burn_m), nodata=nodata, transform=affine, latlon=False,
-                            outlets="edge")
-    area = np.where(land, flw.accuflux(land.astype("float32")), 0) * resolution_m**2 / 1e6
+    flw = pyflwdir.from_dem(burn(z, mapped & land, burn_m), nodata=nodata, transform=affine,
+                            latlon=resolution_m is None, outlets="edge")
+    if resolution_m is None:
+        area = np.where(land, flw.upstream_area("km2"), 0)
+    else:
+        area = np.where(land, flw.accuflux(land.astype("float32")), 0) * resolution_m**2 / 1e6
 
     if outlet_xy is None:
         x = y = float("nan")

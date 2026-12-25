@@ -109,3 +109,23 @@ def test_waterways_keeps_only_lines():
     got = overture.waterways([38.7, -7.3, 39.6, -6.3], "2026-01-01.0", con)
     assert [(g["class"], g["name"]) for g in got] == [("river", "Msimbazi River")]
     assert "bbox.xmin <= 39.6" in con.q and "bbox.xmax >= 38.7" in con.q
+
+
+def test_picture_holds_the_first_stage_that_floods_a_cell():
+    from fiman.library.__main__ import STEP, first_stage
+
+    stages = [0.5, 1.0, 2.0]
+    hand = np.array([0.0, 0.5, 0.6, 2.0, 2.1, np.nan])
+    assert first_stage(hand, stages).tolist() == [1, 1, 2, 3, 0, 0]
+    assert STEP * 8 < 256  # the eight stages of config/library.yaml fit in one byte
+
+
+def test_points_find_their_height_in_the_right_set_of_basins():
+    affine = pytest.importorskip("affine")
+    from fiman.library.__main__ import cell_km2, height_at
+
+    fine = {"hand": np.array([[1.0, np.nan]]), "transform": affine.Affine(0.1, 0, 39.0, 0, -0.1, -6.0)}
+    coarse = {"hand": np.array([[4.0]]), "transform": affine.Affine(0.5, 0, 38.5, 0, -0.5, -6.0)}
+    got = height_at([fine, coarse], [39.05, 39.15, 38.7, 40.0], [-6.05, -6.05, -6.2, -6.0])
+    assert got[[0, 2]].tolist() == [1.0, 4.0] and np.isnan(got[[1, 3]]).all()
+    assert cell_km2(fine)[0, 0] == pytest.approx(122.4, abs=0.5)

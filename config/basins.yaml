@@ -3,7 +3,7 @@
 # than the area of interest: it holds every river that reaches it, the Ruvu up to the Uluguru included.
 terrain_bbox: [36.9, -8.2, 40.0, -5.9]   # [west, south, east, north]
 burn_streams_m: 10
-stream_min_area_km2: 2          # the same limits as config/library.yaml
+stream_min_area_km2: 2          # smaller unmapped channels are left out
 mapped_stream_min_area_km2: 0.5
 outline_min_km2: 50             # smaller basins are mapped but get no outline of their own
 coarse_from_km2: 5000           # basins this large are mapped on a grid three times coarser

@@ -77,8 +77,9 @@ def survey_totals(features: list[dict], classes: np.ndarray, transform) -> list[
             for c in range(4)]
 
 
-def picture(part: dict, wet: dict, cell_m: float) -> dict:
-    """Classes of one set of basins on a web map grid, with and without what the radar saw."""
+def web_grid(part: dict, cell_m: float):
+    """The web map's grid for one set of basins: its transform, its corners, and a function that puts a
+    raster on it."""
     from affine import Affine
     from rasterio import warp
 
@@ -95,14 +96,28 @@ def picture(part: dict, wet: dict, cell_m: float) -> dict:
         out = np.full((h, w), kw.pop("fill", 0), dtype=a.dtype)
         return warp.reproject(a, out, **{**src, **kw}, **to, resampling=how)[0]
 
+    return grid, [[south, west], [north, east]], moved
+
+
+def height_on(moved, part: dict) -> np.ndarray:
+    from rasterio import warp
+
+    return moved(part["hand"], warp.Resampling.bilinear, fill=np.nan, src_nodata=np.nan, dst_nodata=np.nan)
+
+
+def picture(part: dict, wet: dict, cell_m: float) -> dict:
+    """Classes of one set of basins on a web map grid, with and without what the radar saw."""
+    from rasterio import warp
+
+    grid, bounds, moved = web_grid(part, cell_m)
     land = moved(part["land"].astype("uint8"), warp.Resampling.nearest) > 0
-    hand = moved(part["hand"], warp.Resampling.bilinear, fill=np.nan, src_nodata=np.nan, dst_nodata=np.nan)
+    hand = height_on(moved, part)
     radar = moved(wet["mask"].astype("uint8"), warp.Resampling.max, src_transform=wet["transform"],
                   src_crs=wet["crs"]) > 0
     stages = [land & (hand <= s) for s in STAGES_M]
     no_river = large(land & ~np.isfinite(hand), cell_m)
-    return {"transform": grid, "bounds": [[south, west], [north, east]],
-            "height": combine(stages, np.zeros((h, w), dtype=bool)),
+    return {"transform": grid, "bounds": bounds,
+            "height": combine(stages, np.zeros(land.shape, dtype=bool)),
             "classes": combine(stages, radar & land, no_river)}
 
 

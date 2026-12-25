@@ -1,16 +1,9 @@
 # Stage-based inundation library (NOAA OWP "HAND" method), like the NC FIMAN map libraries.
-# Each stage is a water level in metres above the nearest drainage channel.
+# Each stage is a water level in metres above the nearest drainage channel. The terrain, the rivers and the
+# basins come from config/basins.yaml.
 aoi: dar_es_salaam
-dem_collection: cop-dem-glo-30
-resolution_m: 30
-crs: EPSG:32737
-buffer_deg: 0.02                # extra margin around the AOI bbox for the DEM
-outlet_snap_min_area_km2: 50    # snap the outlet to a channel draining at least this area
-stream_min_area_km2: 2          # channels that can flood (smaller gullies ignored)
-mapped_stream_min_area_km2: 0.5 # OpenStreetMap rivers and streams count from a smaller area on
-burn_streams_m: 10              # OpenStreetMap rivers and streams are lowered this much to steer the flow
+crs: EPSG:32737                 # for road lengths
 stages_m: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
-polygon_simplify_m: 30
 osm_tiles: 8                    # split OSM downloads into 8 x 8 tiles (Dar has over a million buildings)
 osm_time_budget_min: 20         # give up on Overpass after this long; the daily run retries
 district_admin_levels: [5, 6]   # OSM admin levels tried, in order, for district breakdowns

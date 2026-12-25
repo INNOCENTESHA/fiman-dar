@@ -363,8 +363,8 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
         if sec // 3600 < fc["frames_from_hour"] or not p.with_suffix(".Vx").exists():
             continue
         east, north = frames.centre_speed(*(lf.read_asc(p.with_suffix(s)) for s in (".Vx", ".Vy")))
-        wet = np.nan_to_num(d) >= lc["min_depth_m"]
-        downhill.append(frames.downhill_share(dem + np.nan_to_num(d), east, north, wet))
+        under = np.nan_to_num(d) >= lc["min_depth_m"]
+        downhill.append(frames.downhill_share(dem + np.nan_to_num(d), east, north, under))
         shots[f"h{sec // 3600}"] = frames.encode(d, east, north, lc["min_depth_m"])[:, px_r, px_c]
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / f"frames_{tile_id}.npz", row=row0, col=col0,

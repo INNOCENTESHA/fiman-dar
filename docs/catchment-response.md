@@ -207,6 +207,7 @@ or rain over it in the newest Meteosat picture (EUMETSAT H SAF H63, one every 15
 | EUMETSAT H63 | rain rate estimated from satellite; used to show where it is raining, not in the flow |
 | ERA5 | rain record for replaying a past event; often understates short, heavy bursts |
 
-Replaying 23 April 2024 with ERA5 rain brings four catchments to Watch (Mapinga, Mpiji, Mzinga, Kigamboni);
+Replaying 23 April 2024 with ERA5 rain brings three catchments to Watch (Mapinga, Mpiji, Mzinga);
+Kigamboni (87 m³/s) and Kizinga (170) stop a little short of it, and Msimbazi, which did flood, reaches 152 of 219;
 Cyclone Hidaya on 4 May 2024 brings none, as the ground was dry before it and ERA5 spreads its rain over many hours. River levels are still not
 measured anywhere, so the flow stays an estimate until gauges exist. Public alerts do not use these results.

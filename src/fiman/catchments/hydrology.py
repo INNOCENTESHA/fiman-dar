@@ -2,21 +2,24 @@
 
 Rain -> runoff: SCS curve number, applied to every land/soil class separately, with the curve
 number moved between dry (I), normal (II) and wet (III) by the rain of the previous five days.
-Runoff -> flow: Clark unit hydrograph. The catchment's own time-area curve carries runoff to the
-outlet within the time of concentration, then a linear reservoir represents storage.
+Runoff -> flow: every sub-catchment has its own rain, wetness and Clark unit hydrograph. Its
+time-area curve carries runoff to its outlet within the time of concentration, a linear reservoir
+represents storage, and Muskingum routing takes the flow down the river to the catchment outlet.
 """
 
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
 STEP_H = 0.25
-BANDS = 3  # lower, middle, upper third of the catchment by travel time
 # Clark storage R as a fraction of Tc. 0.3 gives the standard SCS unit peak (0.208 A / Tp) for a
 # symmetric catchment; see test_clark_matches_scs_unit_peak.
 STORAGE_RATIO = 0.3
+MUSKINGUM_X = 0.25  # usual value for natural rivers
+SEALED_CN = 98.0  # roofs, paving and water, TR-55 table 2-2a
 DRY_MM, NORMAL_MM, WET_MM = 18.0, 44.5, 71.0  # centres of the SCS 5-day growing-season classes
 
 
@@ -35,11 +38,13 @@ def wetness(rain_5day_mm: float) -> float:
 
 
 def cn_for(cn2, wet: float):
-    """Curve number between conditions I, II and III, so the response has no sudden jumps."""
+    """Curve number between conditions I, II and III, so the response has no sudden jumps.
+
+    Roofs, paving and water have no soil to dry out, so they stay the same.
+    """
     cn2 = np.asarray(cn2, dtype=float)
-    if wet < 0:
-        return cn2 + (-wet) * (cn_dry(cn2) - cn2)
-    return cn2 + wet * (cn_wet(cn2) - cn2)
+    edge = cn_dry(cn2) if wet < 0 else cn_wet(cn2)
+    return np.where(cn2 >= SEALED_CN, cn2, cn2 + abs(wet) * (edge - cn2))
 
 
 def runoff_mm(rain_mm, cn):
@@ -116,58 +121,83 @@ def storm(idf: dict, area_km2: float, hours: float, years: float) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- runoff -> flow
-def hydrograph(c: dict, rain, wet: float, tc_h: float | None = None) -> np.ndarray:
-    """Direct flow (m3/s) at the outlet every STEP_H.
+def route(flow: np.ndarray, hours: float) -> np.ndarray:
+    """Muskingum routing down a river that takes `hours` to travel, in reaches of up to half an hour."""
+    if hours < 0.17:  # shorter than one step can carry
+        return flow
+    n = math.ceil(hours / 0.5)
+    k = hours / n
+    d = k * (1 - MUSKINGUM_X) + STEP_H / 2
+    a, b, c = (STEP_H / 2 - k * MUSKINGUM_X) / d, (STEP_H / 2 + k * MUSKINGUM_X) / d, 1 - STEP_H / d
+    flow = flow.copy()
+    for _ in range(n):
+        before = out = 0.0
+        for i, q in enumerate(flow):
+            out = a * q + b * before + c * out
+            before, flow[i] = q, out
+    return flow
 
-    c: catchment with area_km2, tc_h, cn_values and zones, where zones[i][j] is the share of the
-    catchment in travel-time step i (0 = at the outlet) with curve number cn_values[j].
-    rain: mm per step, one series for the whole catchment or one per band (lower, middle, upper).
-    """
-    zones = np.asarray(c["zones"], dtype=float)
-    rain = np.asarray(rain, dtype=float)
-    if rain.ndim == 1:
-        rain = np.repeat(rain[None], BANDS, axis=0)
-    tc = float(tc_h or c["tc_h"])
-    nz = zones.shape[0]
-    cn = cn_for(c["cn_values"], wet)
-    tail = int(math.ceil(6 * tc / STEP_H))
-    excess = np.zeros((nz, rain.shape[1]))
-    for b in range(BANDS):
-        cum = np.concatenate([[0.0], np.cumsum(rain[b])])
-        q = np.diff(runoff_mm(cum[:, None], cn[None, :]), axis=0)  # steps x classes
-        rows = [i for i in range(nz) if i * BANDS // nz == b]
-        excess[rows] = zones[rows] @ q.T
-    # travel: runoff from zone i arrives spread over [i, i+1] * Tc / nz
-    n = rain.shape[1] + tail
-    arrive = np.zeros(n + 1)
-    cum_ex = np.concatenate([np.zeros((nz, 1)), np.cumsum(excess, axis=1)], axis=1)
-    t = np.arange(n + 1) * STEP_H
-    src = np.arange(rain.shape[1] + 1) * STEP_H
-    sub = 4
-    for i in range(nz):
-        for k in range(sub):
-            delay = (i + (k + 0.5) / sub) * tc / nz
-            arrive += np.interp(t - delay, src, cum_ex[i]) / sub
-    inflow = np.diff(arrive) * c["area_km2"] * 1e3 / (STEP_H * 3600)  # mm/step -> m3/s
-    r = STORAGE_RATIO * tc
-    c1 = STEP_H / (r + 0.5 * STEP_H)
-    out, o = np.zeros(n), 0.0
-    for k in range(n):
-        new = c1 * inflow[k] + (1 - c1) * o
-        out[k] = 0.5 * (o + new)
-        o = new
+
+@lru_cache(maxsize=4096)
+def _response(tc: float, route_h: float, zones: int) -> np.ndarray:
+    """Outlet flow (mm per step) from 1 mm of runoff made in the first step in each travel-time zone."""
+    n = math.ceil((6 * tc + route_h + 3 * math.sqrt(route_h)) / STEP_H)
+    t, sub = np.arange(n + 1), 4
+    c1 = STEP_H / (STORAGE_RATIO * tc + 0.5 * STEP_H)
+    out = np.zeros((zones, n))
+    for i in range(zones):
+        # travel: runoff from zone i arrives spread over [i, i+1] * tc / zones
+        delay = (i + (np.arange(sub) + 0.5) / sub) * tc / zones / STEP_H
+        inflow = np.diff(np.clip(t[:, None] - delay, 0, 1).mean(axis=1))
+        o = 0.0
+        for k in range(n):
+            new = c1 * inflow[k] + (1 - c1) * o
+            out[i, k] = 0.5 * (o + new)
+            o = new
+        out[i] = route(out[i], route_h)
     return out
 
 
-def peak(c: dict, rain, wet: float, tc_h: float | None = None) -> tuple[float, float]:
+def hydrograph(c: dict, rain, wet, scale: float = 1.0) -> np.ndarray:
+    """Direct flow (m3/s) at the catchment outlet every STEP_H.
+
+    c["units"]: the sub-catchments, each with area_km2, tc_h, route_h (river travel time from its
+    outlet to the catchment outlet), cn_values and zones, where zones[i][j] is the share of the
+    sub-catchment in travel-time step i (0 = at its outlet) with curve number cn_values[j].
+    rain: mm per step, one series for the whole catchment or one per sub-catchment.
+    wet: wetness, one number or one per sub-catchment. scale: multiplies every travel time.
+    """
+    units = c["units"]
+    rain = np.asarray(rain, dtype=float)
+    rain = np.broadcast_to(rain, (len(units), rain.shape[-1]))
+    parts = []
+    for u, r, w in zip(units, rain, np.broadcast_to(wet, len(units)), strict=True):
+        zones = np.asarray(u["zones"], dtype=float)
+        cum = np.concatenate([[0.0], np.cumsum(r)])
+        made = zones @ np.diff(runoff_mm(cum[:, None], cn_for(u["cn_values"], float(w))[None, :]), axis=0).T
+        resp = _response(u["tc_h"] * scale, u["route_h"] * scale, len(zones))
+        q = sum(np.convolve(m, h) for m, h in zip(made, resp, strict=True))
+        parts.append(q * u["area_km2"] * 1e3 / (STEP_H * 3600))  # mm/step -> m3/s
+    out = np.zeros(max(map(len, parts)))
+    for q in parts:
+        out[:len(q)] += q
+    return out
+
+
+def catchment_mean(c: dict, values) -> np.ndarray:
+    """Area-weighted mean over the sub-catchments (first axis of values)."""
+    return np.average(np.asarray(values, dtype=float), axis=0, weights=[u["area_km2"] for u in c["units"]])
+
+
+def peak(c: dict, rain, wet, scale: float = 1.0) -> tuple[float, float]:
     """(peak flow m3/s, hours from the start of the rain series to the peak)."""
-    q = hydrograph(c, rain, wet, tc_h)
+    q = hydrograph(c, rain, wet, scale)
     k = int(np.argmax(q))
     return float(q[k]), (k + 1) * STEP_H
 
 
-def design_peak(c: dict, idf: dict, years: float, wet: float = 0.0, tc_h: float | None = None) -> float:
-    return peak(c, storm(idf, c["area_km2"], 24, years), wet, tc_h)[0]
+def design_peak(c: dict, idf: dict, years: float, wet: float = 0.0, scale: float = 1.0) -> float:
+    return peak(c, storm(idf, c["area_km2"], 24, years), wet, scale)[0]
 
 
 def rain_threshold(c: dict, idf: dict, hours: float, flow: float, wet: float) -> float:
@@ -175,7 +205,7 @@ def rain_threshold(c: dict, idf: dict, hours: float, flow: float, wet: float) ->
     shape = storm(idf, c["area_km2"], hours, 10)
     shape = shape / shape.sum()
     lo, hi = 0.0, 1500.0
-    for _ in range(40):
+    for _ in range(22):  # to within 0.001 mm
         mid = 0.5 * (lo + hi)
         if peak(c, shape * mid, wet)[0] < flow:
             lo = mid

@@ -393,7 +393,7 @@
     let lastLive = 0;
     // The satellite picture can show rain that the weather models miss; the map page counts it too.
     const seenBySatellite = () => FimanLive.satellite().then((s) =>
-      C.catchments.filter((c) => c.band_points.some(([la, lo]) => s.rainAt(la, lo))).map((c) => c.id))
+      C.catchments.filter((c) => c.units.some((u) => s.rainAt(...u.point))).map((c) => c.id))
       .catch((err) => { console.error(err); return []; });
     const goLive = () => {
       lastLive = Date.now();

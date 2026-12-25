@@ -25,10 +25,12 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 
 def catchment(seed):
     rng = np.random.default_rng(seed)
-    zones = rng.random((15, 4))
+    zones = rng.random((3, 15, 4))
     v = {"dry": 120, "normal": 80, "wet": 50}
-    return {"id": "x", "name": "X", "area_km2": 60.0 + 40 * seed, "tc_h": 3.3 + 2.1 * seed,
-            "cn_values": [58.0, 71.0, 82.0, 94.0], "zones": (zones / zones.sum()).tolist(),
+    return {"id": "x", "name": "X", "units": [
+                {"area_km2": 20.0 + 9 * i + 13 * seed, "tc_h": 3.3 + 2.1 * seed - 0.7 * i, "route_h": 2.6 * i,
+                 "cn_values": [58.0, 71.0, 82.0, 98.0], "zones": (z / z.sum()).tolist()}
+                for i, z in enumerate(zones)],
             "level_flows_m3s": {"watch": 20.0, "warning": 60.0, "evacuate": 5000.0},
             "rain_thresholds_mm": {"watch": {"6": v}}}
 
@@ -58,6 +60,18 @@ def test_browser_matches_python(seed):
         assert got["peak_time_utc"] == want["peak_time_utc"]
         for k in ("peak_m3s", "rain_5day_before_mm", "event_rain_mm", "max_24h_mm"):
             assert got[k] == pytest.approx(want[k], abs=0.051)
+
+
+def test_browser_asks_for_the_same_rain_places():
+    points = [[-6.736, 39.22], [-6.746, 39.221], [-6.775, 39.106], [-6.98, 38.999]]
+    want = sorted({forecast.rain_place({"point": p}) for p in points})
+    cats = [{"units": [{"point": p} for p in points]}]
+    run = ("const u=new URL(require(process.argv[1]).rainUrl(JSON.parse(process.argv[2]),null)).searchParams;"
+           "console.log(JSON.stringify([u.get('latitude'),u.get('longitude')]))")
+    out = subprocess.run(["node", "-e", run, str(LIVE), json.dumps(cats)],
+                         capture_output=True, text=True, check=True)
+    la, lo = ([float(x) for x in v.split(",")] for v in json.loads(out.stdout))
+    assert sorted(zip(la, lo, strict=True)) == want and len(want) < len(points)
 
 
 def test_event_follows_the_rain():

@@ -8,7 +8,7 @@
   else root.FimanLive = make();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  const STEP_H = 0.25, BANDS = 3, STORAGE_RATIO = 0.3, SUB = 4;
+  const STEP_H = 0.25, STORAGE_RATIO = 0.3, MUSKINGUM_X = 0.25, SUB = 4;
   const WET_MM = [18, 44.5, 71]; // 5-day rain at dry, normal and wet ground
   const PAST_DAYS = 6, FORECAST_DAYS = 3, EVENT_PAST_H = 24, HOUR = 3600e3;
   const MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"];
@@ -22,6 +22,7 @@
     return mm < WET_MM[1] ? (mm - WET_MM[1]) / (WET_MM[1] - WET_MM[0]) : (mm - WET_MM[1]) / (WET_MM[2] - WET_MM[1]);
   }
   function curveNumber(cn, wet) {
+    if (cn >= 98) return cn; // roofs, paving and water: no soil to dry out
     const edge = wet < 0 ? (4.2 * cn) / (10 - 0.058 * cn) : (23 * cn) / (10 + 0.13 * cn);
     return cn + Math.abs(wet) * (edge - cn);
   }
@@ -29,25 +30,34 @@
     const s = 25400 / cn - 254, over = Math.max(p - 0.2 * s, 0);
     return (over * over) / (over + s + 1e-9);
   }
-  const bandOf = (i, n) => Math.floor((i * BANDS) / n);
-
-  // Flow (m3/s) every STEP_H. rain: mm per step for the lower, middle and upper band.
-  function hydrograph(c, rain, wet) {
-    const nz = c.zones.length, ns = rain[0].length, tc = c.tc_h;
-    const n = ns + Math.ceil((6 * tc) / STEP_H);
-    const cn = c.cn_values.map((v) => curveNumber(v, wet));
-    // cumulative runoff of each zone, at the end of each step
-    const excess = [];
-    for (let i = 0; i < nz; i++) {
-      const row = new Float64Array(ns + 1), r = rain[bandOf(i, nz)];
-      let p = 0;
-      for (let k = 0; k < ns; k++) {
-        p += r[k];
-        let q = 0;
-        for (let j = 0; j < cn.length; j++) if (c.zones[i][j]) q += c.zones[i][j] * runoff(p, cn[j]);
-        row[k + 1] = q;
+  // Muskingum routing down a river that takes `hours` to travel, in reaches of up to half an hour.
+  function route(flow, hours) {
+    if (hours < 0.17) return flow;
+    const n = Math.ceil(hours / 0.5), k = hours / n, d = k * (1 - MUSKINGUM_X) + STEP_H / 2;
+    const a = (STEP_H / 2 - k * MUSKINGUM_X) / d, b = (STEP_H / 2 + k * MUSKINGUM_X) / d, c = 1 - STEP_H / d;
+    for (let r = 0; r < n; r++) {
+      let before = 0, out = 0;
+      for (let i = 0; i < flow.length; i++) {
+        const q = flow[i];
+        out = a * q + b * before + c * out;
+        before = q; flow[i] = out;
       }
-      excess.push(row);
+    }
+    return flow;
+  }
+
+  // Flow (m3/s) from one sub-catchment at the catchment outlet. rain: mm per step.
+  function unitFlow(u, rain, wet) {
+    const nz = u.zones.length, ns = rain.length, tc = u.tc_h;
+    const n = ns + Math.ceil((6 * tc + u.route_h + 3 * Math.sqrt(u.route_h)) / STEP_H);
+    const cn = u.cn_values.map((v) => curveNumber(v, wet));
+    // cumulative runoff of each zone, at the end of each step
+    const excess = u.zones.map(() => new Float64Array(ns + 1));
+    let p = 0;
+    for (let k = 0; k < ns; k++) {
+      p += rain[k];
+      const q = cn.map((v) => runoff(p, v));
+      excess.forEach((row, i) => { row[k + 1] = sum(q.map((v, j) => v * u.zones[i][j])); });
     }
     const arrive = new Float64Array(n + 1);
     for (let i = 0; i < nz; i++) for (let s = 0; s < SUB; s++) {
@@ -57,14 +67,22 @@
         arrive[k] += (excess[i][a] + (x - a) * (excess[i][a + 1] - excess[i][a])) / SUB;
       }
     }
-    const c1 = STEP_H / (STORAGE_RATIO * tc + 0.5 * STEP_H), out = new Array(n);
+    const c1 = STEP_H / (STORAGE_RATIO * tc + 0.5 * STEP_H), out = new Float64Array(n);
     let o = 0;
     for (let k = 0; k < n; k++) {
-      const inflow = ((arrive[k + 1] - arrive[k]) * c.area_km2 * 1e3) / (STEP_H * 3600);
+      const inflow = ((arrive[k + 1] - arrive[k]) * u.area_km2 * 1e3) / (STEP_H * 3600);
       const next = c1 * inflow + (1 - c1) * o;
       out[k] = 0.5 * (o + next);
       o = next;
     }
+    return route(out, u.route_h);
+  }
+
+  // Flow (m3/s) at the catchment outlet every STEP_H. rain and wet: one per sub-catchment.
+  function hydrograph(c, rain, wet) {
+    const parts = c.units.map((u, i) => unitFlow(u, rain[i], wet[i]));
+    const out = Array(Math.max(...parts.map((q) => q.length))).fill(0);
+    for (const q of parts) q.forEach((v, k) => { out[k] += v; });
     return out;
   }
 
@@ -79,26 +97,27 @@
     return hit;
   }
 
-  // times: ms, end of each hour; rain: per weather model, hourly mm for the three bands.
+  // times: ms, end of each hour; rain: per weather model, hourly mm for each sub-catchment.
   function assess(c, times, rain, now) {
     let first = times.findIndex((t) => t > now - EVENT_PAST_H * HOUR);
     if (first < 0) first = 0;
-    const share = [0, 0, 0], per = 1 / STEP_H, start = times[first] - HOUR;
-    c.zones.forEach((r, i) => { share[bandOf(i, c.zones.length)] += sum(r); });
-    const total = sum(share), models = {};
+    const per = 1 / STEP_H, start = times[first] - HOUR, models = {};
+    const total = sum(c.units.map((u) => u.area_km2));
+    const areaMean = (values) => sum(values.map((v, i) => v * c.units[i].area_km2)) / total;
     let last = times.findIndex((t) => t > now) - 1;
     if (last < -1) last = times.length - 1;
-    for (const [m, bands] of Object.entries(rain)) {
-      const mean = times.map((_, k) => sum(bands.map((b, j) => b[k] * share[j])) / total);
-      const before = sum(mean.slice(Math.max(0, first - 120), first)), wet = wetness(before);
-      const flow = hydrograph(c, bands.map((b) => b.slice(first).flatMap((v) => Array(per).fill(v / per))), wet);
+    for (const [m, series] of Object.entries(rain)) {
+      const mean = times.map((_, k) => areaMean(series.map((r) => r[k])));
+      const before = series.map((r) => sum(r.slice(Math.max(0, first - 120), first))), wet = before.map(wetness);
+      const flow = hydrograph(c, series.map((r) => r.slice(first).flatMap((v) => Array(per).fill(v / per))), wet);
       let k = 0;
       flow.forEach((q, i) => { if (q > flow[k]) k = i; });
       const at = Math.min(Math.max(Math.round((now - start) / HOUR / STEP_H) - 1, 0), flow.length - 1);
       models[m] = {
-        rain_5day_before_mm: before, wetness: wet, event_rain_mm: sum(mean.slice(first)),
+        rain_5day_before_mm: areaMean(before), wetness: areaMean(wet), event_rain_mm: sum(mean.slice(first)),
         max_24h_mm: wettest(mean.slice(first), 24), last_hour_mm: last >= 0 ? mean[last] : 0,
         last_24h_mm: sum(mean.slice(Math.max(0, last - 23), last + 1)),
+        unit_24h_mm: series.map((r) => sum(r.slice(Math.max(0, last - 23), last + 1))),
         now_m3s: flow[at], rising: at > 3 && flow[at] > flow[at - 4] + 0.05,
         peak_m3s: flow[k], peak_time_utc: new Date(start + (k + 1) * STEP_H * HOUR).toISOString().slice(0, 16),
         level: levelFor(c.level_flows_m3s, flow[k]), level_now: levelFor(c.level_flows_m3s, flow[at]), flow,
@@ -162,9 +181,13 @@
   }
 
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  // Where to ask for a sub-catchment's rain: its centre on a 0.05 degree grid, finer than the weather
+  // models', so neighbours in the same cell share one request.
+  const rainPlace = (u) => u.point.map((x) => (Math.floor(x * 20 + 0.5) / 20).toFixed(2)).join(",");
+  const rainPlaces = (catchments) => [...new Set(catchments.flatMap((c) => c.units.map(rainPlace)))];
   // Live rain, or, for a past moment, the ERA5 record of it.
   function rainUrl(catchments, past) {
-    const pts = catchments.flatMap((c) => c.band_points), q = new URLSearchParams({
+    const pts = rainPlaces(catchments).map((p) => p.split(",")), q = new URLSearchParams({
       latitude: pts.map((p) => p[0]).join(","), longitude: pts.map((p) => p[1]).join(","),
       hourly: "precipitation", timezone: "GMT", timeformat: "unixtime" });
     if (past) {
@@ -177,16 +200,18 @@
   }
   function parse(catchments, data, now) {
     const places = Array.isArray(data) ? data : [data], times = places[0].hourly.time.map((t) => t * 1000);
-    const need = catchments.length * BANDS;
-    if (places.length !== need) throw new Error(`rain for ${places.length} of ${need} places`);
+    const asked = rainPlaces(catchments);
+    if (places.length !== asked.length) throw new Error(`rain for ${places.length} of ${asked.length} places`);
     const series = {};
     for (const m of [...MODELS, "era5"]) {
       const rows = places.map((p) => p.hourly[m === "era5" ? "precipitation" : `precipitation_${m}`]);
       if (rows.every((r) => r && r.some((v) => v != null))) series[m] = rows.map((r) => r.map((v) => Math.max(v || 0, 0)));
     }
     if (!Object.keys(series).length) throw new Error("no weather model returned rain");
-    const list = catchments.map((c, i) => assess(c, times,
-      Object.fromEntries(Object.entries(series).map(([m, r]) => [m, r.slice(i * BANDS, (i + 1) * BANDS)])), now));
+    const list = catchments.map((c) => {
+      const rows = c.units.map((u) => asked.indexOf(rainPlace(u)));
+      return assess(c, times, Object.fromEntries(Object.entries(series).map(([m, r]) => [m, rows.map((i) => r[i])])), now);
+    });
     return { now, catchments: list, event: event(list) };
   }
   async function run(catchments, past) {

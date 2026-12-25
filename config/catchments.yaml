@@ -18,23 +18,31 @@ catchments:
   - {id: mzinga,         name: Mzinga,                    lon: 39.3143, lat: -6.8857}
   - {id: kigamboni,      name: Kigamboni coast river,     lon: 39.4357, lat: -6.8707, name_checked: false}
 
+# Every catchment is split where tributaries join: into about `at_most` sub-catchments, none planned
+# below min_area_km2. Pieces under `join_below` of the planned size are joined to a neighbour.
+sub_catchments: {at_most: 10, min_area_km2: 5, join_below: 0.4}
+
 # Rainfall depth h(d,T) = K(T) * a * d^n (mm, d in hours), Dar es Salaam airport record:
 # De Paola et al. (2014), as used in the World Bank Msimbazi study (2016). K(T) follows a Gumbel
 # law through the published K5, K10, K30, K50, K100.
 idf: {a: 36.44, n: 0.25, k: {5: 1.23, 10: 1.42, 30: 1.70, 50: 1.83, 100: 2.01}}
 
 # Runoff curve numbers (antecedent condition II) by ESA WorldCover class and soil group A-D,
-# from USDA TR-55 tables 2-2a to 2-2c. Built-up uses the 1/8-acre residential row (65% sealed).
+# from USDA TR-55 tables 2-2a to 2-2c. These are for the unsealed ground: built-up is lawns and yards
+# (open space, good), and its roofs and paving are counted apart, see sealed_share.
 curve_numbers:
   10: [36, 60, 73, 79]    # trees (woods, fair)
   20: [35, 56, 70, 77]    # shrubs (brush, fair)
   30: [49, 69, 79, 84]    # grass (pasture, fair)
   40: [67, 78, 85, 89]    # crops (row crops, straight, good)
-  50: [77, 85, 90, 92]    # built-up
+  50: [39, 61, 74, 80]    # built-up, the unsealed part
   60: [77, 86, 91, 94]    # bare
   80: [98, 98, 98, 98]    # water
   90: [98, 98, 98, 98]    # wetland, treated as already full
   95: [98, 98, 98, 98]    # mangrove, treated as already full
+# Share of each class under roofs and paving, which shed rain at once (curve number 98) however dry the
+# soil is. 65% is TR-55's 1/8-acre residential row; averaging it with the row above gives that row back.
+sealed_share: {50: 0.65}
 # USDA texture class (iSDAsoil codes) -> soil group, TR-55 appendix A
 soil_groups: {1: D, 2: D, 3: D, 4: D, 5: D, 6: C, 7: B, 8: B, 9: A, 10: B, 11: A, 12: A}
 # Overland-flow velocity v = k * sqrt(slope) in m/s, NEH 630 chapter 15, by WorldCover class

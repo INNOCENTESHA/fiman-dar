@@ -125,6 +125,11 @@
       this.map.off("moveend zoomend resize", this.redraw);
       this.water.remove(); this.flow.remove(); this.gone = true;
     }
+    setVisible(show) {
+      this.water.style.display = this.flow.style.display = show ? "" : "none";
+      this.hidden = !show;
+      if (!show) this.play(false);
+    }
     hourOf(ms) { return (ms - this.start) / HOUR; }
     timeOf(hour) { return this.start + hour * HOUR; }
     async frame(i) {
@@ -229,7 +234,7 @@
           this.show(this.hour + dt * 3).catch((e) => { this.playing = false; console.error(e); }).finally(() => { this.waiting = false; });
         }
       }
-      if (!this.still) this.drift(dt);
+      if (!this.still && !this.hidden) this.drift(dt);
     }
     play(on) {
       this.playing = on; this.follow = false;

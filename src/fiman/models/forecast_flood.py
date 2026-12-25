@@ -247,10 +247,10 @@ def run_tile(rain: dict, tile_id: int, binary: Path, out: Path, work: Path, max_
     lon, lat = to_wgs(*(affine * (cc.ravel(), rr.ravel())))
     lon, lat = np.asarray(lon).reshape(rows, cols), np.asarray(lat).reshape(rows, cols)
     w, s, e, nn = tl["core"]
-    core = (lon >= w) & (lon < e) & (lat >= s) & (lat < nn)
+    shown = ~sea
     for b in aoi.get("exclude_boxes", []):
-        core &= ~((lon >= b[0]) & (lon <= b[2]) & (lat >= b[1]) & (lat <= b[3]))
-    keep = core & ~sea
+        shown &= ~((lon >= b[0]) & (lon <= b[2]) & (lat >= b[1]) & (lat <= b[3]))
+    keep = shown & (lon >= w) & (lon < e) & (lat >= s) & (lat < nn)
 
     classes = [float(c) for c in lc["depth_classes_m"]]
     mx_path = run_dir / "out" / "f.max"
@@ -305,15 +305,17 @@ def run_tile(rain: dict, tile_id: int, binary: Path, out: Path, work: Path, max_
     px_r = np.clip(np.floor(px_r).astype(int), 0, rows - 1)
     px_c = np.clip(np.floor(px_c).astype(int), 0, cols - 1)
     for sec, p in zip(secs, snaps, strict=True):
-        d = lf.read_asc(p)
-        d[~keep] = np.nan
+        whole = lf.read_asc(p)
+        d = np.where(keep, whole, np.nan)
         timeline.append({"hour": sec // 3600, **counts(d)})
         if sec // 3600 < fc["frames_from_hour"] or not p.with_suffix(".Vx").exists():
             continue
         east, north = frames.centre_speed(*(lf.read_asc(p.with_suffix(s)) for s in (".Vx", ".Vy")))
         wet = np.nan_to_num(d) >= lc["min_depth_m"]
         downhill.append(frames.downhill_share(dem + np.nan_to_num(d), east, north, wet))
-        shots[f"h{sec // 3600}"] = frames.encode(d, east, north, lc["min_depth_m"])[:, px_r, px_c]
+        # not cut at the core: the picture's cells at its edge can lie in model cells just outside it
+        shots[f"h{sec // 3600}"] = frames.encode(np.where(shown, whole, np.nan), east, north,
+                                                  lc["min_depth_m"])[:, px_r, px_c]
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / f"frames_{tile_id}.npz", row=row0, col=col0,
                         hours=np.array([int(k[1:]) for k in shots], dtype=int), **shots)

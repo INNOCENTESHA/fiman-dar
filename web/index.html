@@ -50,6 +50,7 @@
     #more { border-top: 1px solid #e0e6eb; margin-top: 12px; }
     #more details { border-bottom: 1px solid #e0e6eb; padding: 0 0 2px; }
     #more summary { cursor: pointer; font-size: 14px; font-weight: 600; padding: 10px 0; }
+    .crisp { image-rendering: pixelated; }
     .legend { background: #fff; padding: 8px 12px; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.2);
               font-size: 12px; width: 210px; }
     .legend summary { cursor: pointer; font-weight: 600; }
@@ -88,6 +89,12 @@
     <p class="muted" id="liveNote"></p>
     <!-- Each section shows its own map layer while it is open. -->
     <div id="more">
+      <details data-layer="prone" id="proneBox" hidden>
+        <summary data-t="proneHead"></summary>
+        <p data-t="proneHelp"></p>
+        <table id="proneTable"></table>
+        <p class="muted" id="proneNote"></p>
+      </details>
       <details id="depthBox" hidden>
         <summary data-t="fcHead"></summary>
         <p id="fcLine"></p>
@@ -147,6 +154,11 @@
           notePast: { satellite: "Mvua ya tarehe hii ni ya setilaiti (NOAA CMORPH).", era5: "Mvua ya tarehe hii ni ya ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." } },
         title: "Mafuriko Dar es Salaam",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
+        proneHead: "Maeneo yanayokumbwa na mafuriko",
+        proneHelp: "Maeneo yaliyo chini karibu na mito, na maeneo ambayo satelaiti huona maji mara kwa mara.",
+        proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti"],
+        proneCols: ["Eneo", "Urefu juu ya mto", "Nyumba zilizowahi kufurika"], proneAbove: (a, b) => `m ${a}–${b}`, proneRest: "Nje ya maeneo haya",
+        proneNote: (n) => `Safu ya mwisho: majibu ya kaya ${n} karibu na mto Msimbazi (Ramani Huria, 2018). Kwingine ramani hii haijalinganishwa na majibu ya wakazi. Mafuriko ya mifereji iliyoziba hayaonyeshwi.`,
         floodHead: "Maji yaliyoonekana na satelaiti",
         fcHead: "Utabiri wa kina cha maji", dashLink: "Takwimu",
         fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
@@ -197,6 +209,11 @@
           notePast: { satellite: "Rain for this date comes from satellites (NOAA CMORPH).", era5: "Rain for this date comes from ERA5, which often understates short, heavy bursts." } },
         title: "Dar es Salaam floods",
         rainHead: "Rainfall forecast (next 3 days)",
+        proneHead: "Flood-prone areas",
+        proneHelp: "Low ground near rivers, and places where satellites keep seeing water in the rainy seasons.",
+        proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite"],
+        proneCols: ["Area", "Height above river", "Homes ever flooded"], proneAbove: (a, b) => `${a}–${b} m`, proneRest: "Outside these areas",
+        proneNote: (n) => `Last column: answers of ${n} households near the Msimbazi (Ramani Huria, 2018). Elsewhere this map has not been checked with residents. Flooding from blocked drains is not shown.`,
         floodHead: "Water seen by satellite",
         fcHead: "Flood depth forecast", dashLink: "Statistics",
         fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
@@ -238,7 +255,7 @@
     let lang = "sw";
     let forecast = null, flood = null;
     let model = null, modelPick = 0;
-    let gauges = null, library = null, facilityLayer = null;
+    let gauges = null, library = null, prone = null, facilityLayer = null;
     let map = null, fcast = null;
     // Live section state: catchments, latest result, satellite picture, chosen catchment and moment.
     let cats = null, live = null, sat = null, liveError = false, livePick = null, shown = null, past = null, liveRun = 0;
@@ -267,6 +284,7 @@
         $("flood").innerHTML = flood.flooded_area_km2 == null ? t.noScene
           : t.floodLine(flood.flooded_area_km2.toFixed(1), esc(local(when, { dateStyle: "medium" })));
       }
+      renderProne();
       renderStage();
       renderGauges();
       renderModel();
@@ -296,8 +314,8 @@
     // Map layers. Catchments, current rain and the depth forecast are always on; every other layer is
     // shown only while its section in the panel is open, so the map stays readable.
     const groups = {}, isOpen = (key) => { const d = document.querySelector(`[data-layer="${key}"]`); return !!d && d.open; };
-    if (map) for (const key of ["rain", "gauges", "sat", "model", "whatif"]) groups[key] = L.layerGroup();
-    const onOpen = { sat: () => loadSatellite(), model: () => showModel(modelPick), whatif: () => showStage() };
+    if (map) for (const key of ["prone", "rain", "gauges", "sat", "model", "whatif"]) groups[key] = L.layerGroup();
+    const onOpen = { prone: async () => showProne(), sat: () => loadSatellite(), model: () => showModel(modelPick), whatif: () => showStage() };
     document.querySelectorAll("[data-layer]").forEach((d) => {
       d.addEventListener("toggle", () => {
         const key = d.dataset.layer;
@@ -329,6 +347,8 @@
         (sat && sat.any ? ramp(t.satRain, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : "") +
         ((fcast && fcast.ran) || isOpen("model") ? ramp(t.depth, depthColour.map((c, i) =>
           [c, `${((model && model.depth_classes_m) || [0.15, 0.3, 0.5, 1, 2])[i]}+`, i > 2 ? "#fff" : "#1d2733"])) : "") +
+        (isOpen("prone") && prone ? `<div class="head">${T[lang].proneHead}</div>` + [3, 2, 1, 4].map((k) =>
+          row(box(prone.colours[k - 1]), T[lang].proneClass[k])).join("") : "") +
         (isOpen("rain") ? ramp(t.rain, [["#4a90d9", "<50"], ["#f2c94c", "50+", "#1d2733"], ["#f2994a", "80+"], ["#eb5757", "120+"]]) : "") +
         (isOpen("gauges") ? `<div class="head">${t.gauge}</div>` + Object.entries(gaugeColour).map(([k, c]) =>
           row(dot(c), T[lang].gaugeLevels[k])).join("") : "") +
@@ -625,6 +645,24 @@
           .bindTooltip(() => `${riverName(g)}: ${T[lang].gaugeLevels[g.level || "normal"]}`).addTo(groups.gauges);
       });
     }).catch((err) => console.error("gauges unavailable", err));
+
+    // Flood-prone areas (src/fiman/library/prone.py): one picture, and what residents said in each class.
+    function renderProne() {
+      if (!prone) return;
+      const t = T[lang], [far, mid, near] = prone.stages_m, share = (s) => `${Math.round(100 * s.flooded / s.homes)}%`;
+      const above = ["", t.proneAbove(mid, far), t.proneAbove(near, mid), t.proneAbove(0, near)];
+      $("proneTable").innerHTML = `<thead><tr>${t.proneCols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
+        [3, 2, 1, 0].map((k) => `<tr><td>${k ? `<i class="lv" style="background:${prone.colours[k - 1]}"></i>${t.proneClass[k]}` : t.proneRest}</td>` +
+          `<td>${above[k] || "–"}</td><td>${share(prone.survey[k])}</td></tr>`).join("") + "</tbody>";
+      $("proneNote").textContent = t.proneNote(prone.survey.reduce((n, s) => n + s.homes, 0).toLocaleString("en"));
+    }
+    function showProne() {
+      if (!map || !prone || groups.prone.getLayers().length) return;
+      L.imageOverlay("prone/prone.png", prone.bounds, { opacity: 0.65, className: "crisp",
+        attribution: "Climate Risk Database (CC BY 4.0), Copernicus" }).addTo(groups.prone);
+    }
+    getJson("prone/prone.json").then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); })
+      .catch((err) => console.error("flood-prone areas unavailable", err));
 
     // "What if" inundation library (like the NC FIMAN stage map libraries).
     const stageCache = {};

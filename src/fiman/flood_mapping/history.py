@@ -78,7 +78,7 @@ def season_counts(season: int, aoi: dict, cfg: dict) -> dict | None:
             mask = detect.detect(db, base_db, cfg, res, dem=dem, water_occurrence=water) & keep
             seen += np.isfinite(db) & np.isfinite(base_db)
             flooded += mask
-            pictures.append({"date": day, "orbit": orbit, 
+            pictures.append({"date": day, "orbit": orbit,
                              "km2": round(float(mask.sum()) * res * res / 1e6, 2),
                              "hotspots": {h["name"]: h["flooded_fraction"] for h in pc.hotspot_status(
                                  mask, grid.affine, str(grid.crs), aoi.get("hotspots", []), res)}})

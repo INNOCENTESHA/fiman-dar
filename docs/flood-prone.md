@@ -23,7 +23,7 @@ It is one picture, `web/prone/prone.png`, made by `src/fiman/library/prone.py`.
 
 The [Dar es Salaam Historical Flood Extent](https://crd.resilienceacademy.ac.tz/catalogue/#/dataset/727) survey asked
 34,661 households, in wards along the Msimbazi and its streams, whether their home had ever been flooded. It was
-collected by Ramani Huria in 2018 and is published in the Climate Risk Database under CC BY 4.0. The classes were
+collected by Ramani Huria in 2017 and 2018 and is published in the Climate Risk Database under CC BY 4.0. The classes were
 **not** drawn from it, but the class limits were chosen while looking at it. Only totals are kept here, because the
 points are people's homes.
 

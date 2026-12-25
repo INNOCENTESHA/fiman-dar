@@ -14,7 +14,11 @@ IDF = CFG["idf"]
 
 def catchment(cn=80.0, tc=6.0, area=100.0, zones=None):
     z = np.full((15, 1), 1 / 15) if zones is None else zones
-    return {"id": "x", "name": "X", "area_km2": area, "tc_h": tc, "cn_values": [cn], "zones": z.tolist()}
+    return {"id": "x", "name": "X", "area_km2": area, "units": [unit(area, tc, 0.0, [cn], z.tolist())]}
+
+
+def unit(area, tc, route_h, cn_values, zones):
+    return {"area_km2": area, "tc_h": tc, "route_h": route_h, "cn_values": cn_values, "zones": zones}
 
 
 def test_runoff_matches_tr55_worked_value():
@@ -50,7 +54,7 @@ def test_storm_holds_idf_depth_and_peaks_in_the_middle():
 
 
 def test_sealed_ground_sheds_a_small_storm_that_dry_soil_soaks_up():
-    c = {**catchment(), "cn_values": [74.0, 98.0], "zones": [[0.8 / 15, 0.2 / 15]] * 15}
+    c = {**catchment(), "units": [unit(100.0, 6.0, 0.0, [74.0, 98.0], [[0.8 / 15, 0.2 / 15]] * 15)]}
     rain = np.full(8, 1.25)
     q = hy.hydrograph(c, rain, -1.0)
     out_mm = q.sum() * hy.STEP_H * 3600 / (c["area_km2"] * 1e3)
@@ -83,14 +87,26 @@ def test_clark_matches_scs_unit_peak():
     assert q == pytest.approx(scs, rel=0.1)
 
 
+def test_routing_delays_the_flow_and_keeps_the_water():
+    flow = np.zeros(400)
+    flow[4:20] = 50.0
+    for hours in (0.2, 0.5, 3.3, 12.0):
+        got = hy.route(flow, hours)
+        assert got.sum() == pytest.approx(flow.sum(), rel=0.001) and got.min() > -0.01 and got.max() <= 50.01
+        k = np.arange(400)
+        assert ((got - flow) * k).sum() / flow.sum() * hy.STEP_H == pytest.approx(hours, rel=0.01)
+    assert hy.route(flow, 0.0) is flow
+
+
 def test_peak_depends_on_wetness_shape_and_storm_place():
-    c = catchment()
+    z = np.full((15, 1), 1 / 15).tolist()
+    c = {**catchment(), "units": [unit(40.0, 3.0, 0.0, [80.0], z), unit(60.0, 4.0, 3.0, [80.0], z)]}
     s = hy.storm(IDF, 100, 6, 10)
     dry, normal, wet = (hy.peak(c, s, w)[0] for w in (-1, 0, 1))
     assert dry < normal < wet
-    assert hy.peak(c, s, 0.0, tc_h=3)[0] > normal
-    low, up = np.zeros((3, len(s))), np.zeros((3, len(s)))
-    low[0], up[2] = s, s
+    assert hy.peak(c, s, 0.0, scale=0.5)[0] > normal
+    low, up = np.zeros((2, len(s))), np.zeros((2, len(s)))
+    low[0], up[1] = s, s
     assert hy.peak(c, up, 0.0)[1] > hy.peak(c, low, 0.0)[1]
 
 
@@ -110,7 +126,7 @@ def test_forecast_uses_earlier_rain_as_wetness_only():
     start = dt.datetime(2026, 4, 1)
     times = [(start + dt.timedelta(hours=k)).isoformat() for k in range(216)]
     now = start + dt.timedelta(hours=144)
-    storm = np.zeros((3, 216))
+    storm = np.zeros((1, 216))
     storm[:, 150:156] = 12
     wet = storm.copy()
     wet[:, 40:80] = 2.5
@@ -122,6 +138,22 @@ def test_forecast_uses_earlier_rain_as_wetness_only():
     assert a["thresholds_now_mm"]["watch"]["6"] == 90 and b["thresholds_now_mm"]["watch"]["6"] == 40
     assert a["peak_time_utc"] > times[150]
     json.dumps(b)
+
+
+def test_each_sub_catchment_keeps_its_own_wetness():
+    z = np.full((15, 1), 1 / 15).tolist()
+    c = {**catchment(), "units": [unit(50.0, 3.0, 0.0, [80.0], z), unit(50.0, 3.0, 0.0, [80.0], z)],
+         "level_flows_m3s": {"watch": 1e9}, "rain_thresholds_mm": {}}
+    start = dt.datetime(2026, 4, 1)
+    times = [(start + dt.timedelta(hours=k)).isoformat() for k in range(216)]
+    now = start + dt.timedelta(hours=144)
+    rain = np.zeros((2, 216))
+    rain[0, 40:80] = 2.5  # earlier rain on the first one only
+    on_wet, on_dry = rain.copy(), rain.copy()
+    on_wet[0, 150:156] = on_dry[1, 150:156] = 12
+    a, b = (forecast.assess(c, times, {"m": r}, now) for r in (on_wet, on_dry))
+    assert a["event_rain_mm"] == b["event_rain_mm"] and a["wetness"] == b["wetness"] == 0
+    assert a["peak_m3s"] > 2 * b["peak_m3s"]
 
 
 def test_config_is_complete():

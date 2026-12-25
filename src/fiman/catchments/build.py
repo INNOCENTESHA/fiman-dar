@@ -115,61 +115,113 @@ def travel_hours(flw, dem, slope, cover, upa, dist, cfg) -> np.ndarray:
                         direction="down")
 
 
-def describe(o: dict, mask, idx: int, g: dict, cfg: dict) -> dict:
-    """Measured properties and response of one catchment."""
-    dem, tr = g["dem"], g["tr"]
-    area = float(g["upa"].flat[idx])
-    z0 = float(dem.flat[idx])
-    d = np.where(mask, g["dist"] - g["dist"].flat[idx], -1.0)
-    far = int(np.argmax(d))
-    length = float(d.flat[far]) / 1000
-    path = [far]
+def measure(cells: np.ndarray, idx: int, area: float, g: dict) -> dict:
+    """Shape, slopes, land and time of concentration of the ground in `cells` that drains to cell `idx`."""
+    at = {k: g[k].ravel()[cells] for k in ("dem", "dist", "slope", "cn", "sealed", "hours")}
+    z0 = float(g["dem"].flat[idx])
+    d = at["dist"] - g["dist"].flat[idx]
+    length = max(float(d.max()), 30.0) / 1000
+    path = [int(cells[int(np.argmax(d))])]
     while path[-1] != idx:
         path.append(int(g["flw"].idxs_ds[path[-1]]))
-    pz, pd = g["z"].flat[path], d.flat[path]
-    at = lambda f: float(np.interp(f * d.flat[far], pd[::-1], pz[::-1]))  # noqa: E731
-    ch_slope = max((at(0.85) - at(0.10)) / (750 * length), 1e-4)
-    land_slope = float(g["slope"][mask].mean())
-    cn, sealed = g["cn"][mask], g["sealed"][mask]
-    tt = np.maximum(g["hours"][mask] - g["hours"].flat[idx], 0)
-    t_vel = float(np.percentile(tt, 99))  # 99%: a few cells on flat ground should not set Tc
+    pz, pd = g["z"].flat[path][::-1], (g["dist"].flat[path] - g["dist"].flat[idx])[::-1]
+    lo, hi = np.interp([100 * length, 850 * length], pd, pz)
+    ch_slope = max(float(hi - lo) / (750 * length), 1e-4)
+    land_slope = float(at["slope"].mean())
+    cn, sealed = at["cn"], at["sealed"]
+    tt = np.maximum(at["hours"] - g["hours"].flat[idx], 0)
+    t_vel = max(float(np.percentile(tt, 99)), 0.05)  # 99%: a few cells on flat ground should not set Tc
 
-    def cn_state(wet):  # catchment mean, sealed ground included
+    def cn_state(wet):  # mean curve number, sealed ground included
         return float((hy.cn_for(cn, wet) * (1 - sealed) + hy.SEALED_CN * sealed).mean())
 
-    cn_mean = cn_state(0.0)
-    tcs = hy.tc_all(area, length, ch_slope, land_slope, float(dem[mask].mean()) - z0, cn_mean, t_vel)
+    tcs = hy.tc_all(area, length, ch_slope, land_slope, float(at["dem"].mean()) - z0, cn_state(0.0), t_vel)
     tcs = {k: float(v) for k, v in tcs.items()}
-    tc = float(np.median(list(tcs.values())))
     zone = np.minimum((tt / t_vel * ZONES).astype(int), ZONES - 1)
     values = np.union1d(cn, [hy.SEALED_CN])
     zones = np.zeros((ZONES, len(values)))
     np.add.at(zones, (zone, np.searchsorted(values, cn)), (1 - sealed) / cn.size)
     np.add.at(zones, (zone, len(values) - 1), sealed / cn.size)
-    rr, cc = np.nonzero(mask)
-    lon, lat = tr.c + (cc + 0.5) * tr.a, tr.f + (rr + 0.5) * tr.e
-    points = []
-    for b in range(hy.BANDS):
-        sel = zone * hy.BANDS // ZONES == b
-        points.append([round(float(lat[sel].mean()), 3), round(float(lon[sel].mean()), 3)])
+    return {"length_km": length, "channel_slope": ch_slope, "land_slope": land_slope, "tcs": tcs,
+            "tc_h": float(np.median(list(tcs.values()))), "sealed": float(sealed.mean()),
+            "cn": {k: cn_state(w) for k, w in (("dry", -1.0), ("normal", 0.0), ("wet", 1.0))},
+            "cn_values": values, "zones": zones}
+
+
+def split(mask: np.ndarray, idx: int, area: float, g: dict, cfg: dict) -> np.ndarray:
+    """Number the sub-catchments of one catchment 1, 2, ... from its outlet upstream (0 = outside).
+
+    They start where a large enough tributary joins, and along the main river once enough land has
+    been added. A piece too small to count is joined to the one it touches along the river.
+    """
+    s = cfg["sub_catchments"]
+    least = max(area / s["at_most"], s["min_area_km2"])
+    label = np.where(mask, g["flw"].subbasins_area(least)[0], 0)
+    ds, upa, cell = g["flw"].idxs_ds, g["upa"], area / mask.sum()
+    while True:
+        cells = np.flatnonzero(label)
+        ids, inv, n = np.unique(label.ravel()[cells], return_inverse=True, return_counts=True)
+        # the outlet of each piece is its cell with the most land upstream
+        order = np.lexsort((upa.ravel()[cells], inv))
+        outlet = cells[order][np.cumsum(n) - 1]
+        small = int(np.argmin(n))
+        if len(ids) == 1 or n[small] * cell >= s["join_below"] * least:
+            break
+        if outlet[small] == idx:  # the piece at the mouth takes in the largest one that drains to it
+            feeds = [i for i in range(len(ids)) if i != small and label.flat[ds[outlet[i]]] == ids[small]]
+            other = max(feeds, key=lambda i: upa.flat[outlet[i]])
+        else:
+            other = int(np.searchsorted(ids, label.flat[ds[outlet[small]]]))
+        label[label == ids[small]] = ids[other]
+    out = np.zeros(label.shape, "int32")
+    for k, i in enumerate(np.argsort(g["hours"].flat[outlet]), 1):
+        out[label == ids[i]] = k
+    return out
+
+
+def units(label: np.ndarray, idx: int, area: float, g: dict) -> list[dict]:
+    """Each sub-catchment's own response, and how long the river takes from it to the catchment outlet."""
+    tr, width = g["tr"], label.shape[1]
+    total, out = int((label > 0).sum()), []
+    for k in range(1, int(label.max()) + 1):
+        cells = np.flatnonzero(label == k)
+        end = int(cells[np.argmax(g["upa"].ravel()[cells])])
+        a = area * cells.size / total
+        m = measure(cells, end, a, g)
+        out.append({
+            "id": k, "area_km2": round(a, 2), "tc_h": round(m["tc_h"], 2),
+            "route_h": round(max(float(g["hours"].flat[end] - g["hours"].flat[idx]), 0.0), 2),
+            "cn": round(m["cn"]["normal"], 1),
+            "point": [round(float(tr.f + (cells // width + 0.5).mean() * tr.e), 3),
+                      round(float(tr.c + (cells % width + 0.5).mean() * tr.a), 3)],
+            "cn_values": [float(v) for v in m["cn_values"]],
+            "zones": [[round(float(x), 5) for x in row] for row in m["zones"]],
+        })
+    return out
+
+
+def describe(o: dict, mask, label, idx: int, g: dict, cfg: dict) -> dict:
+    """Measured properties and response of one catchment."""
+    dem, tr = g["dem"], g["tr"]
+    area = float(g["upa"].flat[idx])
+    m = measure(np.flatnonzero(mask), idx, area, g)
+    tcs, tc = m["tcs"], m["tc_h"]
     cover, group = g["cover"][mask], g["group"][mask]
     c = {
         "id": o["id"], "name": o["name"], "name_checked": o.get("name_checked", True),
         "part_of": o.get("part_of"),
         "outlet": [round(tr.f + (idx // dem.shape[1] + 0.5) * tr.e, 5),
                    round(tr.c + (idx % dem.shape[1] + 0.5) * tr.a, 5)],
-        "area_km2": round(area, 1), "longest_path_km": round(length, 1),
-        "channel_slope": round(ch_slope, 5), "land_slope": round(land_slope, 4),
-        "relief_m": round(float(np.percentile(dem[mask], 99.9)) - z0),
+        "area_km2": round(area, 1), "longest_path_km": round(m["length_km"], 1),
+        "channel_slope": round(m["channel_slope"], 5), "land_slope": round(m["land_slope"], 4),
+        "relief_m": round(float(np.percentile(dem[mask], 99.9)) - float(dem.flat[idx])),
         "built_up": round(float((cover == 50).mean()), 3), "trees": round(float((cover == 10).mean()), 3),
         "soil_groups": {k: round(float((group == i).mean()), 3) for i, k in enumerate("ABCD")},
-        "sealed": round(float(sealed.mean()), 3),
-        "cn": {"dry": round(cn_state(-1.0), 1), "normal": round(cn_mean, 1), "wet": round(cn_state(1.0), 1)},
+        "sealed": round(m["sealed"], 3), "cn": {k: round(v, 1) for k, v in m["cn"].items()},
         "tc_methods_h": {k: round(v, 1) for k, v in tcs.items()},
         "tc_h": round(tc, 2), "tc_range_h": [round(min(tcs.values()), 2), round(max(tcs.values()), 2)],
         "lag_h": round(0.6 * tc, 2),
-        "band_points": points, "cn_values": [float(v) for v in values],
-        "zones": [[round(float(x), 5) for x in row] for row in zones],
+        "units": units(label, idx, area, g),
     }
     c.update(response(c, cfg))
     return c
@@ -187,21 +239,23 @@ def response(c: dict, cfg: dict) -> dict:
     levels = {lv: round(hy.design_peak(c, idf, t, 0.0), 1) for lv, t in cfg["levels"].items()}
     thr = {lv: {str(h): {s: round(hy.rain_threshold(c, idf, h, q, w)) for s, w in states.items()}
                 for h in cfg["durations_h"]} for lv, q in levels.items()}
-    # the same 80 mm in 6 hours on every catchment, then the same volume on one third of the travel time
+    # the same 80 mm in 6 hours on every catchment, then only on its lower, middle or upper part:
+    # sub-catchments in order of the time their water takes to reach the outlet, cut in thirds of the area
     test = hy.storm(idf, area, 6, 10)
     test = test / test.sum() * 80
     q80, t80 = hy.peak(c, test, 0.0)
-    share = [sum(sum(r) for i, r in enumerate(c["zones"]) if i * hy.BANDS // len(c["zones"]) == b)
-             for b in range(hy.BANDS)]
+    size = np.array([u["area_km2"] for u in c["units"]])
+    order = np.argsort([u["route_h"] + u["tc_h"] / 2 for u in c["units"]])
+    third = np.empty(len(size), dtype=int)
+    third[order] = 3 * (np.cumsum(size[order]) - size[order] / 2) / size.sum()
     place = {}
     for b, nm in enumerate(("lower", "middle", "upper")):
-        rain = np.zeros((hy.BANDS, len(test)))
-        rain[b] = 80 / test.sum() * test
-        q, t = hy.peak(c, rain, 0.0)
-        place[nm] = {"area_share": round(share[b], 2), "peak_m3s": round(q), "hours_to_peak": t}
+        q, t = hy.peak(c, np.where(third[:, None] == b, test, 0.0), 0.0)
+        share = float(hy.catchment_mean(c, third == b))
+        place[nm] = {"area_share": round(share, 2), "peak_m3s": round(q), "hours_to_peak": t}
     return {
         "design_peaks_m3s": peaks,
-        "peak_25yr_tc_range_m3s": [round(hy.design_peak(c, idf, 25, 0.0, x)) for x in (hi, lo)],
+        "peak_25yr_tc_range_m3s": [round(hy.design_peak(c, idf, 25, 0.0, x / c["tc_h"])) for x in (hi, lo)],
         "runoff_coefficient_25yr": {s: round(v, 2) for s, v in vol.items()},
         "level_flows_m3s": levels, "rain_thresholds_mm": thr,
         "same_storm_80mm_6h": {"peak_m3s": round(q80), "per_km2": round(q80 / area, 2), "hours_to_peak": t80,
@@ -267,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     hours = travel_hours(flw, dem, slope, cover, upa, dist, cfg)
     g = {"dem": dem, "z": flw.dem_adjust(dem), "tr": tr, "cover": cover, "upa": upa, "dist": dist,
          "slope": slope, "cn": cn, "sealed": sealed, "group": group, "hours": hours, "flw": flw}
-    out, feats = [], []
+    out, feats, parts = [], [], []
     for o in cfg["catchments"]:
         r, c = int((o["lat"] - tr.f) / tr.e), int((o["lon"] - tr.c) / tr.a)
         k = int(cfg["snap_m"] / 30)
@@ -277,23 +331,30 @@ def main(argv: list[str] | None = None) -> int:
         idx = int((r0 + i) * dem.shape[1] + c0 + j)
         mask = flw.basins(idxs=np.array([idx])) > 0
         edge = mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()
-        res = describe(o, mask, idx, g, cfg)
+        label = split(mask, idx, float(upa.flat[idx]), g, cfg)
+        res = describe(o, mask, label, idx, g, cfg)
         res["cut_by_map_edge"] = bool(edge)
         out.append(res)
         feats.append({"type": "Feature", "properties": {"id": res["id"], "name": res["name"],
                       "part_of": res["part_of"]}, "geometry": outline(mask, tr)})
+        parts += [{"type": "Feature", "properties": {"catchment": res["id"], "unit": u["id"]},
+                   "geometry": outline(label == u["id"], tr)} for u in res["units"]]
         print(f"{res['id']}: {res['area_km2']} km2, Tc {res['tc_h']} h {res['tc_range_h']}, CN {res['cn']}, "
-              f"25-yr peak {res['design_peaks_m3s']['25']}, edge {edge}", file=sys.stderr)
+              f"{len(res['units'])} sub-catchments, 25-yr peak {res['design_peaks_m3s']['25']}, "
+              f"edge {edge}", file=sys.stderr)
     d = Path(args.out_dir)
     d.mkdir(parents=True, exist_ok=True)
     (d / "catchments.json").write_text(json.dumps({
-        "method": "SCS curve number by land/soil class, roofs and paving apart, Clark unit hydrograph "
-                  "on the catchment's own time-area curve; uncalibrated", "step_h": hy.STEP_H,
+        "method": "SCS curve number by land/soil class, roofs and paving apart, and a Clark unit hydrograph "
+                  "in every sub-catchment, Muskingum routing to the outlet; uncalibrated",
+        "step_h": hy.STEP_H,
         "rivers": f"OpenStreetMap via Overture Maps {release}",
         "catchments": out}) + "\n",
         encoding="utf-8")
     (d / "catchments.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}) + "\n",
                                           encoding="utf-8")
+    (d / "units.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": parts}) + "\n",
+                                     encoding="utf-8")
     (d / "rivers.geojson").write_text(json.dumps(rivers(ways, feats)) + "\n", encoding="utf-8")
     return 0
 

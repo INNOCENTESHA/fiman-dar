@@ -58,6 +58,8 @@
     .legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
     .legend .ramp { display: flex; margin-top: 3px; }
     .legend .ramp span { flex: 1; text-align: center; font-size: 11px; padding: 1px 0; }
+    .unit-rain { background: rgba(255,255,255,.85); border: 0; box-shadow: none; padding: 0 4px; font-size: 11px; font-weight: 600; color: #1d2733; }
+    .unit-rain::before { display: none; }
     @media (max-width: 600px) { /* phones: map on top, panel as a sheet below it */
       #map { bottom: 58%; }
       #panel { top: 42%; left: 0; right: 0; bottom: 0; width: auto; border-radius: 12px 12px 0 0; }
@@ -139,7 +141,7 @@
           watchAt: (q) => `Kiwango cha tahadhari ni m³/s ${q}.`, up: "inapanda",
           satYes: (w) => `Satelaiti imeona mvua saa ${w}.`, satNo: (w) => `Satelaiti haikuona mvua saa ${w}.`,
           btnLive: "Sasa hivi", apr: "Aprili 2024", hid: "Hidaya 2024", date: "Chagua tarehe",
-          note: "Makadirio ya modeli, si vipimo vya mto.",
+          note: "Makadirio ya modeli, si vipimo vya mto. Gusa bonde kuona mvua ya saa 24 katika kila sehemu yake.",
           notePast: "Mvua ya zamani (ERA5) mara nyingi hupunguza mvua kubwa za ghafla." },
         title: "Mafuriko Dar es Salaam",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
@@ -189,7 +191,7 @@
           watchAt: (q) => `Watch level is ${q} m³/s.`, up: "rising",
           satYes: (w) => `The satellite saw rain at ${w}.`, satNo: (w) => `The satellite saw no rain at ${w}.`,
           btnLive: "Live", apr: "April 2024", hid: "Hidaya 2024", date: "Pick a date",
-          note: "Model estimates, not river readings.",
+          note: "Model estimates, not river readings. Choose a catchment to see the 24-hour rain on each part of it.",
           notePast: "Past rain (ERA5) often understates short, heavy bursts." },
         title: "Dar es Salaam floods",
         rainHead: "Rainfall forecast (next 3 days)",
@@ -390,9 +392,38 @@
             `role="img" aria-label="${word}" title="${word}"></i>${esc(nameOf(r, lang))}</button></td>` +
             `<td>${r.last_24h_mm.toFixed(1)}</td><td>${flowText(r.now_m3s)}</td><td>${flowText(r.peak_m3s)}</td></tr>`;
         }).join("") + "</tbody>";
-      $("liveTable").querySelectorAll("tbody tr").forEach((tr) => { tr.onclick = () => { livePick = tr.dataset.id; renderLive(); }; });
+      $("liveTable").querySelectorAll("tbody tr").forEach((tr) => { tr.onclick = () => choose(tr.dataset.id); });
       if (catchLayer) catchLayer.setStyle(catchStyle);
       if (riverLayer) riverLayer.setStyle(riverStyle);
+      drawUnits();
+    }
+    function showOnMap(layer) {
+      const wide = window.innerWidth > 600; // keep it clear of the panel
+      map.fitBounds(layer.getBounds(), { paddingTopLeft: [wide ? 384 : 8, 8], paddingBottomRight: [wide ? 40 : 8, 8] });
+    }
+    // Choose a catchment and go to it; choosing it again goes back to the whole map.
+    function choose(id) {
+      livePick = livePick === id ? null : id;
+      renderLive();
+      if (catchLayer) showOnMap(catchLayer.getLayers().find((l) => l.feature.properties.id === livePick) || catchLayer);
+    }
+    // The chosen catchment's sub-catchments, each with its own rain of the last 24 hours.
+    let unitGeo = null, unitLayer = null;
+    function drawUnits() {
+      if (unitLayer) unitLayer.remove();
+      unitLayer = null;
+      const r = live && live.catchments.find((c) => c.id === livePick);
+      if (!map || !unitGeo || !r) return;
+      const mine = unitGeo.features.filter((f) => f.properties.catchment === r.id), placed = [];
+      unitLayer = L.layerGroup([L.geoJSON(mine, { interactive: false, style: { color: "#33414f", weight: 1, dashArray: "4 3", fill: false } })]);
+      cats.find((c) => c.id === r.id).units.forEach((u, i) => {
+        const at = map.latLngToContainerPoint(u.point);
+        if (placed.some((p) => Math.abs(p.x - at.x) < 48 && Math.abs(p.y - at.y) < 18)) return; // no room at this zoom
+        placed.push(at);
+        unitLayer.addLayer(L.tooltip({ permanent: true, direction: "center", className: "unit-rain", interactive: false })
+          .setLatLng(u.point).setContent(`${r.unit_24h_mm[i].toFixed(0)} mm`));
+      });
+      unitLayer.addTo(map);
     }
     // Flow of one catchment: from 24 hours before "now" to 3 days after.
     function drawFlow(r) {
@@ -465,7 +496,7 @@
       }).catch((err) => { console.error(err); if (id === liveRun) liveError = true; });
       const picture = FimanLive.satellite(when).then((s) => {
         if (id !== liveRun) return;
-        sat = { ...s, over: cats.filter((c) => c.band_points.some(([la, lo]) => s.rainAt(la, lo))) };
+        sat = { ...s, over: cats.filter((c) => c.units.some((u) => s.rainAt(...u.point))) };
         renderLegend();
         if (!map) return;
         if (satLayer) satLayer.setUrl(s.url).setOpacity(0.7);
@@ -494,18 +525,20 @@
       // the inner catchment (upper Msimbazi) goes last, so it can still be clicked
       geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
       catchLayer = L.geoJSON(geo, { style: catchStyle }).addTo(map).bringToBack();
+      getJson("data/catchments/units.geojson").then((d) => { unitGeo = d; drawUnits(); })
+        .catch((err) => console.error("sub-catchments unavailable", err));
       getJson("data/catchments/rivers.geojson").then((rivers) => {
         riverLayer = L.geoJSON(rivers, { style: riverStyle, interactive: false }).addTo(map);
         map.on("zoomend", () => riverLayer.setStyle(riverStyle));
       }).catch((err) => console.error("rivers unavailable", err));
-      const wide = window.innerWidth > 600; // keep the catchments clear of the panel
-      map.fitBounds(catchLayer.getBounds(), { paddingTopLeft: [wide ? 384 : 8, 8], paddingBottomRight: [wide ? 40 : 8, 8] });
+      showOnMap(catchLayer);
+      map.on("zoomend", drawUnits);
       catchLayer.bindTooltip((l) => {
         const t = T[lang].live, r = live && live.catchments.find((c) => c.id === l.feature.properties.id);
         return `<b>${esc(nameOf(l.feature.properties, lang))}</b>` + (r ? `<br>${t.rain24} (${t.rainUnit}): ${r.last_24h_mm.toFixed(1)}<br>${t.flowNow}: ${flowText(r.now_m3s)} m³/s` +
           `<br>${t.peak}: ${flowText(r.peak_m3s)} m³/s, ${esc(peakWhen(r))}` : "");
       }, { sticky: true });
-      catchLayer.on("click", (ev) => { livePick = ev.layer.feature.properties.id; renderLive(); });
+      catchLayer.on("click", (ev) => choose(ev.layer.feature.properties.id));
     }).catch((err) => { console.error("catchments unavailable", err); liveError = true; renderLive(); });
 
     // Rain-driven flood forecast for the whole region (main flood layer).

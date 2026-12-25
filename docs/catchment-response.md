@@ -32,10 +32,13 @@ ground is as dangerous as 50 mm after a wet week.
 5. **Antecedent soil moisture.** Rain over the previous five days moves the curve number smoothly
    between dry (I), normal (II) and wet (III), except on roofs, paving and water. For the growing season the SCS classes change at
    36 and 53 mm.
-6. **Peak flow.** A Clark unit hydrograph uses the catchment's own time-area curve, so its shape
-   and the position of the city within it matter. Storage is set to 0.3 Tc, which reproduces the
-   standard SCS unit peak within 7% for Tc of 4 to 20 hours.
-7. **Rain by place.** Rain is read separately for the lower, middle and upper part.
+6. **Sub-catchments.** Each catchment is split along its main river into 7 to 9 sub-catchments (80 in all).
+   Each has its own rain, soil moisture, land cover, soil and Tc. The live pages ask for rain at 49 places
+   for them, about 5 km apart, because the rain forecast itself is no finer.
+7. **Peak flow.** Each sub-catchment gets a Clark unit hydrograph with its own time-area curve. Storage is
+   set to 0.3 Tc, which reproduces the standard SCS unit peak within 7% for Tc of 4 to 20 hours. Its flow
+   then travels down the river to the outlet (Muskingum routing, x = 0.25, travel time from the velocity
+   method), where all the flows are added.
 8. **Thresholds.** The 2, 5 and 20-year flows of each catchment are its Watch, Warning and
    Evacuate levels. The model is run backwards to find the rain that reaches them on dry, normal
    and wet ground. This is the flash flood guidance idea (Georgakakos, 2006; Norbiato et al., 2008).
@@ -84,35 +87,35 @@ forecast (LISFLOOD-FP) uses the original terrain, because lowered cells would ho
 \* The outline comes from the terrain; the local river name still has to be confirmed.
 
 **The same storm on every catchment: 80 mm in 6 hours, normal ground.** In the last column the same
-80 mm falls on one part only.
+80 mm falls on one part only (a third of the area: nearest the outlet, in the middle, or farthest from it).
 
 | Catchment | Peak (m³/s) | Peak per km² | Hours from start of storm to peak | Peak if the rain falls only on the lower / middle / upper part |
 |---|--:|--:|--:|--:|
-| Mapinga coast river * | 197 | 0.35 | 20.5 | 125 / 146 / 51 |
-| Mpiji | 180 | 0.39 | 17.25 | 98 / 135 / 63 |
-| Boko / Mbweni * | 122 | 1.27 | 9.75 | 21 / 100 / 44 |
-| Tegeta | 75 | 1.46 | 8.25 | 29 / 56 / 19 |
-| Mbezi | 72 | 1.16 | 10.75 | 22 / 40 / 43 |
-| Msimbazi (whole) | 269 | 1.02 | 12.25 | 78 / 213 / 109 |
-| Upper Msimbazi (Kinyerezi) | 182 | 1.19 | 9.5 | 79 / 129 / 66 |
-| Kizinga | 268 | 1.03 | 14.0 | 72 / 205 / 112 |
-| Mzinga | 312 | 0.35 | 23.75 | 174 / 230 / 122 |
-| Kigamboni coast river * | 107 | 0.83 | 13.25 | 23 / 93 / 31 |
+| Mapinga coast river * | 265 | 0.48 | 17.25 | 121 / 139 / 69 |
+| Mpiji | 243 | 0.53 | 13.0 | 191 / 171 / 84 |
+| Boko / Mbweni * | 170 | 1.76 | 8.0 | 66 / 60 / 59 |
+| Tegeta | 109 | 2.13 | 6.25 | 62 / 51 / 27 |
+| Mbezi | 97 | 1.57 | 8.25 | 48 / 38 / 47 |
+| Msimbazi (whole) | 347 | 1.32 | 11.75 | 169 / 97 / 145 |
+| Upper Msimbazi (Kinyerezi) | 248 | 1.62 | 7.75 | 108 / 114 / 89 |
+| Kizinga | 313 | 1.20 | 11.5 | 177 / 146 / 105 |
+| Mzinga | 397 | 0.44 | 16.5 | 239 / 272 / 152 |
+| Kigamboni coast river * | 146 | 1.13 | 11.0 | 57 / 60 / 53 |
 
 **Effect of ground wetness**
 
 | Catchment | 25-year peak: dry | normal | wet | 24 h rain to reach Watch: dry | normal | wet | 24 h rain to reach Evacuate: wet |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| Mapinga coast river * | 178 | 387 | 559 | 112 | 70 | 48 | 90 |
-| Mpiji | 162 | 335 | 471 | 111 | 71 | 49 | 92 |
-| Boko / Mbweni * | 107 | 200 | 275 | 112 | 74 | 53 | 98 |
-| Tegeta | 71 | 121 | 162 | 108 | 75 | 55 | 100 |
-| Mbezi | 74 | 117 | 159 | 103 | 75 | 57 | 100 |
-| Msimbazi (whole) | 258 | 417 | 554 | 98 | 72 | 54 | 97 |
-| Upper Msimbazi (Kinyerezi) | 151 | 302 | 416 | 113 | 73 | 52 | 96 |
-| Kizinga | 271 | 419 | 542 | 96 | 72 | 55 | 99 |
-| Mzinga | 284 | 612 | 873 | 111 | 70 | 48 | 90 |
-| Kigamboni coast river * | 90 | 193 | 270 | 117 | 74 | 51 | 95 |
+| Mapinga coast river * | 219 | 471 | 681 | 112 | 70 | 49 | 90 |
+| Mpiji | 207 | 433 | 605 | 112 | 71 | 49 | 92 |
+| Boko / Mbweni * | 142 | 272 | 372 | 113 | 74 | 53 | 98 |
+| Tegeta | 100 | 174 | 232 | 108 | 75 | 55 | 101 |
+| Mbezi | 95 | 152 | 205 | 103 | 75 | 57 | 100 |
+| Msimbazi (whole) | 312 | 529 | 703 | 103 | 72 | 53 | 97 |
+| Upper Msimbazi (Kinyerezi) | 197 | 395 | 545 | 113 | 73 | 52 | 96 |
+| Kizinga | 312 | 480 | 623 | 95 | 72 | 55 | 98 |
+| Mzinga | 334 | 714 | 1026 | 110 | 70 | 48 | 89 |
+| Kigamboni coast river * | 117 | 253 | 353 | 118 | 74 | 51 | 96 |
 
 What this means for FIMAN:
 
@@ -134,13 +137,13 @@ should agree any change.
 |---|--:|--:|
 | Msimbazi area (km²) | 268 (Deltares, 2018) | 264 |
 | Tc, main Msimbazi branch (h) | 9.8, for 173 km² (World Bank, 2016) | 8.6, for 153 km² |
-| 25-year peak at the mouth (m³/s) | 350 to 600 (Deltares) | 417 normal, 554 wet |
+| 25-year peak at the mouth (m³/s) | 350 to 600 (Deltares) | 529 normal, 703 wet |
 | 25-year runoff share | 0.51 dry, 0.66 wet (Deltares) | 0.39 dry, 0.59 normal, 0.76 wet |
-| 26 October 2017 peak (m³/s), dry start | almost 400 (Deltares) | 344 |
+| 26 October 2017 peak (m³/s), dry start | almost 400 (Deltares) | 425 |
 | 26 October 2017 runoff share, dry start | 0.35 (Deltares) | 0.43 |
 
 For October 2017, FIMAN used the 151 mm recorded at Ardhi University over the whole catchment, with a
-design-storm pattern. Station totals ranged from 105 to 213 mm, which gives 194 to 594 m³/s.
+design-storm pattern. Station totals ranged from 105 to 213 mm, which gives 227 to 749 m³/s.
 
 These are comparisons with other **models**. The Deltares authors also had too few flow records to
 calibrate theirs. Agreement shows the results are plausible, not that they are correct.
@@ -149,15 +152,19 @@ calibrate theirs. Agreement shows the results are plausible, not that they are c
 
 - **Soil is the largest uncertainty tested.** iSDAsoil puts 77 to 99% of each catchment in soil
   group C. The World Bank study used group B for the whole city. Treating those soils as B lowers the
-  25-year normal-ground peak from 417 to 278 m³/s for Msimbazi and from 612 to 365 for Mzinga. The
+  25-year normal-ground peak from 529 to 367 m³/s for Msimbazi and from 714 to 492 for Mzinga. The
   World Bank study also describes Kizinga and Mzinga as well-drained sand, which the soil map does not
   show, so their flows may be too high.
 - **The sealed share of built-up land is an American figure (65%).** Mapped roofs (Overture) cover 24% of
   the built-up land in the Mbezi catchment; roads, yards and trodden earth are not mapped. With only
-  24% sealed, the Msimbazi 25-year normal-ground peak is 419 m³/s if the rest is bare earth and 334 if
+  24% sealed, the Msimbazi 25-year normal-ground peak is 548 m³/s if the rest is bare earth and 475 if
   it is lawn.
-- Tc alone moves the Msimbazi 25-year peak between 288 and 460 m³/s. The formulas were mostly
+- Tc alone moves the Msimbazi 25-year peak between 376 and 581 m³/s. The formulas were mostly
   developed on much smaller catchments, so Mzinga, Mpiji and Mapinga are the least certain.
+- **Splitting raised the peaks.** With one unit per catchment the Msimbazi 25-year normal-ground peak was 417 m³/s;
+  with sub-catchments it is 529, inside the published 350 to 600, but the wet-ground 703 is above it. Splitting
+  removes some of the smoothing of a single unit hydrograph, so the peak depends partly on how finely it is split.
+- Travel time between sub-catchments comes from slope and an assumed channel, not from measured river sections.
 - Design rain comes from one station, at the airport.
 - NRCS no longer recommends five-day rain as a measure of wetness and treats the dry-to-wet range as
   general variability. It is used here because rain is available everywhere and soil-moisture
@@ -186,7 +193,8 @@ more floods. Then Tc, storage and curve numbers can be fitted on some floods and
 
 The map and the dashboard do not wait for the scheduled jobs. `web/live.js` holds the same equations and
 runs in the visitor's browser: it asks Open-Meteo for the rain of the last 6 days and the next 3 days when
-the page opens and every 10 minutes after that, and works out the flow in each catchment. `tests/test_live.py`
+the page opens and every 10 minutes after that, and works out the flow in each sub-catchment and at the river mouth.
+Choosing a catchment on the map shows the 24-hour rain on each of its parts. `tests/test_live.py`
 checks that it gives the same numbers as the Python model.
 
 What the page shows depends on what is happening: a flood level reached now, one expected within 3 days,

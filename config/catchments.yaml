@@ -18,6 +18,10 @@ catchments:
   - {id: mzinga,         name: Mzinga,                    lon: 39.3143, lat: -6.8857}
   - {id: kigamboni,      name: Kigamboni coast river,     lon: 39.4357, lat: -6.8707, name_checked: false}
 
+# Every catchment is split where tributaries join: into about `at_most` sub-catchments, none planned
+# below min_area_km2. Pieces under `join_below` of the planned size are joined to a neighbour.
+sub_catchments: {at_most: 10, min_area_km2: 5, join_below: 0.4}
+
 # Rainfall depth h(d,T) = K(T) * a * d^n (mm, d in hours), Dar es Salaam airport record:
 # De Paola et al. (2014), as used in the World Bank Msimbazi study (2016). K(T) follows a Gumbel
 # law through the published K5, K10, K30, K50, K100.

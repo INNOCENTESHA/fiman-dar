@@ -1,0 +1,12 @@
+# Whole river basins of the coast around Dar es Salaam (src/fiman/library/basins.py). A basin ends at
+# its ridges, not at a district boundary or the edge of a map, so the terrain window is much larger
+# than the area of interest: it holds every river that reaches it, the Ruvu up to the Uluguru included.
+terrain_bbox: [36.9, -8.2, 40.0, -5.9]   # [west, south, east, north]
+burn_streams_m: 10
+stream_min_area_km2: 2          # the same limits as config/library.yaml
+mapped_stream_min_area_km2: 0.5
+outline_min_km2: 50             # smaller basins are mapped but get no outline of their own
+coarse_from_km2: 5000           # basins this large are mapped on a grid three times coarser
+# Names for basins without a flood-flow estimate (outline only), by a point inside.
+names:
+  - {id: ruvu,           name: Ruvu,                 lon: 38.70, lat: -6.90}

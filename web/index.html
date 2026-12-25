@@ -155,6 +155,7 @@
         title: "Mafuriko Dar es Salaam",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         proneHead: "Maeneo yanayokumbwa na mafuriko",
+        basin: (p) => `<b>${p.name ? esc(p.name) : "Bonde lenye jina lisilothibitishwa"}</b><br>km² ${p.area_km2.toLocaleString("en")}<br>Mipaka tu: hakuna makadirio ya mtiririko`,
         proneHelp: "Maeneo yaliyo chini karibu na mito, na maeneo ambayo satelaiti huona maji mara kwa mara.",
         proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti", "Haijapimwa: pwani isiyo na mto kwenye ramani"],
         proneCols: ["Eneo", "Urefu juu ya mto", "Nyumba zilizowahi kufurika"], proneAbove: (a, b) => `m ${a}–${b}`, proneRest: "Nje ya maeneo haya",
@@ -210,6 +211,7 @@
         title: "Dar es Salaam floods",
         rainHead: "Rainfall forecast (next 3 days)",
         proneHead: "Flood-prone areas",
+        basin: (p) => `<b>${p.name ? esc(p.name) : "Basin, name not confirmed"}</b><br>${p.area_km2.toLocaleString("en")} km²<br>Outline only: no flow estimate`,
         proneHelp: "Low ground near rivers, and places where satellites keep seeing water in the rainy seasons.",
         proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite", "Not checked: coast with no mapped river"],
         proneCols: ["Area", "Height above river", "Homes ever flooded"], proneAbove: (a, b) => `${a}–${b} m`, proneRest: "Outside these areas",
@@ -551,9 +553,16 @@
       getJson("data/catchments/units.geojson").then((d) => { unitGeo = d; drawUnits(); })
         .catch((err) => console.error("sub-catchments unavailable", err));
       getJson("data/catchments/rivers.geojson").then((rivers) => {
-        riverLayer = L.geoJSON(rivers, { style: riverStyle, interactive: false }).addTo(map);
+        const own = { ...rivers, features: rivers.features.filter((f) => f.properties.catchment) };
+        riverLayer = L.geoJSON(own, { style: riverStyle, interactive: false }).addTo(map);
         map.on("zoomend", () => riverLayer.setStyle(riverStyle));
+        return getJson("prone/basin-rivers.geojson").then((rest) => riverLayer.addData(rest));
       }).catch((err) => console.error("rivers unavailable", err));
+      // Whole basins next to them (src/fiman/library/basins.py): outline only, there is no flow estimate.
+      getJson("prone/basins.geojson").then((basins) => {
+        L.geoJSON(basins, { style: { color: "#5b6b7a", weight: 1.5, dashArray: "6 4", fillOpacity: 0.03 } })
+          .bindTooltip((l) => T[lang].basin(l.feature.properties), { sticky: true }).addTo(map).bringToBack();
+      }).catch((err) => console.error("basins unavailable", err));
       showOnMap(catchLayer);
       map.on("zoomend", drawUnits);
       catchLayer.bindTooltip((l) => {
@@ -658,8 +667,8 @@
     }
     function showProne() {
       if (!map || !prone || groups.prone.getLayers().length) return;
-      L.imageOverlay("prone/prone.png", prone.bounds, { opacity: 0.65, className: "crisp",
-        attribution: "Climate Risk Database (CC BY 4.0), Copernicus" }).addTo(groups.prone);
+      prone.pictures.forEach((p) => L.imageOverlay(`prone/${p.file}`, p.bounds, { opacity: 0.65, className: "crisp",
+        attribution: "Climate Risk Database (CC BY 4.0), Copernicus" }).addTo(groups.prone));
     }
     getJson("prone/prone.json").then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); })
       .catch((err) => console.error("flood-prone areas unavailable", err));

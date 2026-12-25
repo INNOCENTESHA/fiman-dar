@@ -34,6 +34,16 @@ def _ns(lat: int) -> str:
     return f"S{-lat:02d}" if lat < 0 else f"N{lat:02d}"
 
 
+def dem_tiles(bbox) -> list:
+    """The open GLO-30 tiles of a box."""
+    import rasterio
+
+    w, s, e, n = bbox
+    names = [f"Copernicus_DSM_COG_10_{_ns(la)}_00_E{lo:03d}_00_DEM"
+             for la in range(math.floor(s), math.ceil(n)) for lo in range(math.floor(w), math.ceil(e))]
+    return [rasterio.open(DEM.format(x)) for x in names]
+
+
 def load(bbox):
     """Terrain grid (about 30 m), and land cover and soil texture on the same grid."""
     import rasterio
@@ -42,9 +52,7 @@ def load(bbox):
     from rasterio.vrt import WarpedVRT
 
     w, s, e, n = bbox
-    names = [f"Copernicus_DSM_COG_10_{_ns(la)}_00_E{lo:03d}_00_DEM"
-             for la in range(math.floor(s), math.ceil(n)) for lo in range(math.floor(w), math.ceil(e))]
-    dem, tr = merge([rasterio.open(DEM.format(x)) for x in names], bounds=bbox)
+    dem, tr = merge(dem_tiles(bbox), bounds=bbox)
     dem = np.where(dem[0] <= 0, -9999, dem[0]).astype("float32")
     grid = {"crs": "EPSG:4326", "transform": tr, "height": dem.shape[0], "width": dem.shape[1]}
     cover = np.zeros(dem.shape, "uint8")

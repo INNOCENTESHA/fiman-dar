@@ -3,7 +3,7 @@
     python -m fiman.catchments.forecast --dir web/data/catchments   # writes forecast.json there
 
 Hourly rain (Open-Meteo: ECMWF IFS, GFS, DWD ICON) is read separately for each sub-catchment. Its
-rain in the five days before the last 24 hours sets its soil wetness; the last 24 hours and the next
+rain in the five days before the last 48 hours sets its soil wetness; the last 48 hours and the next
 three days are turned into flow. The level compares the median model's peak with the catchment's own
 2, 5 and 20-year flows. Advisory only: it does not feed the public alert dispatcher.
 """
@@ -24,7 +24,7 @@ from fiman.alerts.evaluate import level_for
 from fiman.catchments import hydrology as hy
 from fiman.models.forecast_flood import fetch_rain
 
-PAST_DAYS, FORECAST_DAYS, EVENT_PAST_H = 6, 3, 24
+PAST_DAYS, FORECAST_DAYS, EVENT_PAST_H = 7, 3, 48  # 48 h: longer than the slowest catchment
 
 
 def rain_place(unit: dict) -> tuple[float, float]:

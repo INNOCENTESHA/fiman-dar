@@ -69,6 +69,7 @@
     .banner.evacuate { background: #ffd6d6; color: #a10000; }
     .banner.wait { background: var(--surface-1); color: var(--text-secondary); border: 1px solid var(--border); }
     .empty { color: var(--text-secondary); font-size: 13px; padding: 20px 0; }
+    #notice { margin: 0 0 12px; padding: 10px 14px; border: 2px solid #b3261e; border-radius: 8px; background: #fff; color: #5c1611; font-size: 14px; }
   </style>
 </head>
 <body class="viz-root">
@@ -79,6 +80,7 @@
   </header>
   <main>
     <section class="wide">
+      <p id="notice" role="note"><b></b> <span></span></p>
       <div id="event" class="banner wait" role="status"></div>
       <p class="muted" id="catLive"></p>
     </section>
@@ -145,7 +147,7 @@
         spotHead: "Maeneo hatari: kina cha juu kinachotarajiwa", spotSub: "Ndani ya m 250 kutoka kila eneo (m), na saa ya kilele",
         distHead: "Wilaya", distSub: "Majengo yenye maji ya m 0.3+ na m 1+ katika kipindi chote",
         gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
-        catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: bado hayajalinganishwa na vipimo vya mito.",
+        catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: ni Mbezi pekee uliolinganishwa na vipimo vya mto.",
         cat: "Bonde", ground: "Udongo", lag: "Muda wa kilele baada ya mvua (saa)", cpeak: "Kilele cha utabiri (m³/s)", need: "Mvua ya saa 6 kufikia Tahadhari (mm)",
         grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
         tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
@@ -169,7 +171,7 @@
         spotHead: "Hotspots: highest expected depth", spotSub: "Within 250 m of each site (m), with time of peak",
         distHead: "Districts", distSub: "Buildings in 0.3 m+ and 1 m+ of water over the whole period",
         gaugeHead: "Rivers", gaugeSub: "Current flow and forecast peak (m³/s): GloFAS and our Wflow model",
-        catHead: "Catchments: how each one responds to rain", catSub: "Soil wetness comes from the rain of the previous 5 days. First estimates: not yet checked against river measurements.",
+        catHead: "Catchments: how each one responds to rain", catSub: "Soil wetness comes from the rain of the previous 5 days. First estimates: only the Mbezi has been compared with river readings.",
         cat: "Catchment", ground: "Soil", lag: "Lag from rain to peak (h)", cpeak: "Forecast peak (m³/s)", need: "6-hour rain to reach Watch (mm)",
         grounds: { dry: "Dry", normal: "Normal", wet: "Wet" }, alerts: { none: "Normal", watch: "Watch", warning: "Warning", evacuate: "Extreme" },
         tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
@@ -316,6 +318,7 @@
       const t = T[lang];
       renderCatchments();
       document.documentElement.lang = lang;
+      [$("notice").children[0].textContent, $("notice").children[1].textContent] = FimanLive.notice(lang);
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
       if (!S) { $("depthLine").textContent = t.noData; $("caveat").textContent = t.caveat; renderGauges(); return; }

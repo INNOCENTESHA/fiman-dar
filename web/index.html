@@ -24,6 +24,7 @@
     .warning { background: #ffe0cc; color: #8a3500; }
     .evacuate { background: #ffd6d6; color: #a10000; }
     .wait { background: #eef1f4; color: #4a5866; }
+    #notice { margin: 10px 0; padding: 9px 12px; border: 2px solid #b3261e; border-radius: 8px; background: #fff; color: #5c1611; font-size: 13px; line-height: 1.4; }
     #event { padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45; margin: 10px 0; }
     #event b { display: block; font-size: 17px; margin-bottom: 2px; }
     .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #1e9e4a; }
@@ -74,6 +75,7 @@
       <a href="dashboard.html" data-t="dashLink"></a>
       <button id="lang"></button>
     </header>
+    <p id="notice" role="note"><b></b> <span></span></p>
     <div id="event" class="wait" role="status"></div>
     <p class="muted"><span class="live-dot off" id="liveDot"></span><span id="liveAge"></span> <span id="satLine"></span></p>
     <div id="replay" class="choices"></div>
@@ -142,7 +144,7 @@
           satYes: (w) => `Satelaiti imeona mvua saa ${w}.`, satNo: (w) => `Satelaiti haikuona mvua saa ${w}.`,
           btnLive: "Sasa hivi", apr: "Aprili 2024", hid: "Hidaya 2024", date: "Chagua tarehe",
           note: "Makadirio ya modeli, si vipimo vya mto. Gusa bonde kuona mvua ya saa 24 katika kila sehemu yake.",
-          notePast: "Mvua ya zamani (ERA5) mara nyingi hupunguza mvua kubwa za ghafla." },
+          notePast: { satellite: "Mvua ya tarehe hii ni ya setilaiti (NOAA CMORPH).", era5: "Mvua ya tarehe hii ni ya ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." } },
         title: "Mafuriko Dar es Salaam",
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         floodHead: "Maji yaliyoonekana na satelaiti",
@@ -192,7 +194,7 @@
           satYes: (w) => `The satellite saw rain at ${w}.`, satNo: (w) => `The satellite saw no rain at ${w}.`,
           btnLive: "Live", apr: "April 2024", hid: "Hidaya 2024", date: "Pick a date",
           note: "Model estimates, not river readings. Choose a catchment to see the 24-hour rain on each part of it.",
-          notePast: "Past rain (ERA5) often understates short, heavy bursts." },
+          notePast: { satellite: "Rain for this date comes from satellites (NOAA CMORPH).", era5: "Rain for this date comes from ERA5, which often understates short, heavy bursts." } },
         title: "Dar es Salaam floods",
         rainHead: "Rainfall forecast (next 3 days)",
         floodHead: "Water seen by satellite",
@@ -253,6 +255,7 @@
       document.documentElement.lang = lang;
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
+      [$("notice").children[0].textContent, $("notice").children[1].textContent] = FimanLive.notice(lang);
       if (forecast) {
         $("rain").innerHTML = t.rainLine(forecast.consensus_rain_24h_mm) + `<br><span class="muted">${t.updated}: ` +
           `${esc(local(Date.parse(forecast.generated_at), { dateStyle: "medium", timeStyle: "short" }))}</span>`;
@@ -368,7 +371,7 @@
       const all = T[lang], t = all.live;
       $("liveDot").className = "live-dot " + (past ? "past" : live && !liveError ? "" : "off");
       renderReplay();
-      $("liveNote").textContent = t.note + (past ? " " + t.notePast : "");
+      $("liveNote").textContent = t.note + (past && live ? " " + t.notePast[live.rain] : "");
       $("liveAge").textContent = past ? t.at(local(past, { dateStyle: "medium", timeStyle: "short" }))
         : liveError ? t.fail : live ? t.age(Math.floor((Date.now() - live.fetched_at) / 60e3)) : "";
       $("satLine").textContent = sat ? t[sat.over.length ? "satYes" : "satNo"](local(sat.time, { hour: "2-digit", minute: "2-digit" })) : "";

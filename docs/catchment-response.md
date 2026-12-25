@@ -4,8 +4,8 @@ The same rain does not make the same flood everywhere. This page explains how FI
 turns rain into peak flow for ten catchments, one by one, what supports the method, and what does
 not support it yet. Settings are in `config/catchments.yaml`, code in `src/fiman/catchments/`.
 
-**Status: uncalibrated.** No river-flow measurements were available. Use the results to compare
-catchments and wetness, not as design flows. They are advisory and do not trigger public alerts.
+**Status: mostly uncalibrated.** Only the Mbezi has been compared with river readings (unpublished, April 2025),
+and one of the two higher flows is missed. Use the results to compare catchments and wetness, not as design flows. They are advisory and do not trigger public alerts.
 
 ## What was missing
 
@@ -22,7 +22,8 @@ ground is as dangerous as 50 mm after a wet week.
 2. **Time of concentration (Tc)**, the time for water to arrive from the farthest point. Formulas
    are known to disagree widely (Grimaldi et al., 2012; Michailidi et al., 2018), so five are
    used: Giandotti, Kirpich, Bransby-Williams, NRCS lag and the velocity method. The median is
-   used and the spread is reported.
+   used and the spread is reported. For the Mbezi, a local study of the river gives 5.6 and 6.8 hours (SCS lag
+   and Kirpich); their mean, 6.2, replaces the median of 8.7 and shortens every travel time in that catchment.
 3. **Lag time** = 0.6 Tc (NRCS): from the middle of the runoff-producing rain to the peak.
 4. **Runoff.** USDA curve numbers are applied to each combination of land cover (ESA WorldCover
    2021) and soil group (iSDAsoil texture), not to a catchment average. Built-up land is split into
@@ -38,7 +39,8 @@ ground is as dangerous as 50 mm after a wet week.
 7. **Peak flow.** Each sub-catchment gets a Clark unit hydrograph with its own time-area curve. Storage is
    set to 0.3 Tc, which reproduces the standard SCS unit peak within 7% for Tc of 4 to 20 hours. Its flow
    then travels down the river to the outlet (Muskingum routing, x = 0.25, travel time from the velocity
-   method), where all the flows are added.
+   method), where all the flows are added. The Mbezi also carries 1.1 m³/s between floods, from unpublished local
+   readings in April; the other rivers have no readings, so their flow between floods is left at zero.
 8. **Thresholds.** The 2, 5 and 20-year flows of each catchment are its Watch, Warning and
    Evacuate levels. The model is run backwards to find the rain that reaches them on dry, normal
    and wet ground. This is the flash flood guidance idea (Georgakakos, 2006; Norbiato et al., 2008).
@@ -77,7 +79,7 @@ forecast (LISFLOOD-FP) uses the original terrain, because lowered cells would ho
 | Mpiji | 455.7 | 105.5 | 6% | 23.4 | 22 to 46 | 14.1 |
 | Boko / Mbweni * | 96.3 | 25.1 | 18% | 8.8 | 6 to 11 | 5.3 |
 | Tegeta | 51.2 | 24.4 | 31% | 7.7 | 5 to 11 | 4.6 |
-| Mbezi | 61.9 | 28.8 | 33% | 8.7 | 6 to 13 | 5.2 |
+| Mbezi | 61.9 | 28.8 | 33% | 6.2 | 6 to 13 | 3.7 |
 | Msimbazi (whole) | 263.6 | 48.2 | 38% | 12.4 | 11 to 20 | 7.4 |
 | Upper Msimbazi (Kinyerezi) | 152.8 | 33.4 | 18% | 8.6 | 7 to 14 | 5.2 |
 | Kizinga | 260.0 | 48.8 | 46% | 13.8 | 10 to 20 | 8.3 |
@@ -95,7 +97,7 @@ forecast (LISFLOOD-FP) uses the original terrain, because lowered cells would ho
 | Mpiji | 243 | 0.53 | 13.0 | 191 / 171 / 84 |
 | Boko / Mbweni * | 170 | 1.76 | 8.0 | 66 / 60 / 59 |
 | Tegeta | 109 | 2.13 | 6.25 | 62 / 51 / 27 |
-| Mbezi | 97 | 1.57 | 8.25 | 48 / 38 / 47 |
+| Mbezi | 128 | 2.07 | 6.75 | 63 / 48 / 58 |
 | Msimbazi (whole) | 347 | 1.32 | 11.75 | 169 / 97 / 145 |
 | Upper Msimbazi (Kinyerezi) | 248 | 1.62 | 7.75 | 108 / 114 / 89 |
 | Kizinga | 313 | 1.20 | 11.5 | 177 / 146 / 105 |
@@ -110,7 +112,7 @@ forecast (LISFLOOD-FP) uses the original terrain, because lowered cells would ho
 | Mpiji | 207 | 433 | 605 | 112 | 71 | 49 | 92 |
 | Boko / Mbweni * | 142 | 272 | 372 | 113 | 74 | 53 | 98 |
 | Tegeta | 100 | 174 | 232 | 108 | 75 | 55 | 101 |
-| Mbezi | 95 | 152 | 205 | 103 | 75 | 57 | 100 |
+| Mbezi | 119 | 192 | 261 | 104 | 75 | 56 | 100 |
 | Msimbazi (whole) | 312 | 529 | 703 | 103 | 72 | 53 | 97 |
 | Upper Msimbazi (Kinyerezi) | 197 | 395 | 545 | 113 | 73 | 52 | 96 |
 | Kizinga | 312 | 480 | 623 | 95 | 72 | 55 | 98 |
@@ -148,6 +150,30 @@ design-storm pattern. Station totals ranged from 105 to 213 mm, which gives 227 
 These are comparisons with other **models**. The Deltares authors also had too few flow records to
 calibrate theirs. Agreement shows the results are plausible, not that they are correct.
 
+## Check against river readings: Mbezi
+
+The Mbezi was compared with a small set of river readings from April 2025, which are not published. With satellite
+rain, the shorter time of concentration and the flow between floods, the model comes closer to them than before. It
+still misses one of the two higher flows, on a day when the satellite shows almost no rain, and rises too early in the
+other. The time of concentration was **not** fitted to the readings; the flow between floods was. One small flood in
+one river cannot prove a model.
+
+## Check against reported floods
+
+No river levels were published for these floods, so this only asks whether the model gives a warning at the right time.
+
+| Reported flood | Rain used | What the model gives |
+|---|---|---|
+| 21 January 2024: the Msimbazi overflowed and [Jangwani was cordoned off](https://english.news.cn/africa/20240122/9b278399f18c46a893395a27f80f776a/c.html) | NOAA CMORPH | Msimbazi at Watch (307 m³/s) that afternoon; seven of ten rivers at Watch or above |
+| 22 to 23 April 2024: [Jangwani closed](https://thecitizen.co.tz/tanzania/news/national/key-roads-in-dar-es-salaam-closed-due-to-ongoing-heavy-rains-4600474) | NOAA CMORPH | **Three days late.** Low flow on 22 April; Msimbazi reaches Warning on 25 and 26 April |
+| 17 December 2026: the Msimbazi and Ng'ombe burst their banks, [Jangwani road closed](https://watchers.news/2026/12/17/dar-es-salaam-floods-tanzania/) | NOAA near-real-time satellite blend | **Missed.** Msimbazi stays below Watch (117 to 134 m³/s); only Boko / Mbweni reaches Watch |
+| The same flood | The blend raised to match the airport gauge | Msimbazi at Warning (464 m³/s), eight other rivers at Evacuate |
+
+On 17 December 2026 TMA had [measured 89 mm at the airport by 9:00](https://allafrica.com/stories/202612180223.html).
+The satellite blend shows 35 mm there for the 24 hours to that time. The third row multiplies all rain from 9:00 on
+16 December by 89/35, everywhere, because only one gauge was reported. So the main weakness that day was
+the rain, not the river model: **measured rain from TMA gauges would improve the map more than any change to the model.**
+
 ## Known weaknesses
 
 - **Soil is the largest uncertainty tested.** iSDAsoil puts 77 to 99% of each catchment in soil
@@ -169,7 +195,7 @@ calibrate theirs. Agreement shows the results are plausible, not that they are c
 - NRCS no longer recommends five-day rain as a measure of wetness and treats the dry-to-wet range as
   general variability. It is used here because rain is available everywhere and soil-moisture
   measurements are not.
-- Floodplain storage, bridges, blocked culverts, tide and baseflow are not included.
+- Floodplain storage, bridges, blocked culverts, and tide are not included; baseflow is included only for the Mbezi.
 
 ## What would make it reliable
 
@@ -192,7 +218,7 @@ more floods. Then Tc, storage and curve numbers can be fitted on some floods and
 ## Live on the public map
 
 The map and the dashboard do not wait for the scheduled jobs. `web/live.js` holds the same equations and
-runs in the visitor's browser: it asks Open-Meteo for the rain of the last 6 days and the next 3 days when
+runs in the visitor's browser: it asks Open-Meteo for the rain of the last 7 days and the next 3 days when
 the page opens and every 10 minutes after that, and works out the flow in each sub-catchment and at the river mouth.
 Choosing a catchment on the map shows the 24-hour rain on each of its parts. `tests/test_live.py`
 checks that it gives the same numbers as the Python model.
@@ -205,9 +231,10 @@ or rain over it in the newest Meteosat picture (EUMETSAT H SAF H63, one every 15
 |---|---|
 | Open-Meteo hourly rain | weather models, including for past hours; not a rain gauge |
 | EUMETSAT H63 | rain rate estimated from satellite; used to show where it is raining, not in the flow |
-| ERA5 | rain record for replaying a past event; often understates short, heavy bursts |
+| NOAA CMORPH | satellite rain adjusted to gauges, 8 km, for replaying dates from December 2022 to May 2026, without April 2026 (`web/rain/`, made by `src/fiman/satrain.py`) |
+| ERA5 | rain record for later dates; often understates short, heavy bursts |
 
-Replaying 23 April 2024 with ERA5 rain brings three catchments to Watch (Mapinga, Mpiji, Mzinga);
-Kigamboni (87 m³/s) and Kizinga (170) stop a little short of it, and Msimbazi, which did flood, reaches 152 of 219;
-Cyclone Hidaya on 4 May 2024 brings none, as the ground was dry before it and ERA5 spreads its rain over many hours. River levels are still not
+Replaying 23 April 2024 with satellite rain brings all ten catchments to Warning or above between 25 and 27 April;
+with ERA5 only three reached Watch. Cyclone Hidaya on 4 May 2024 brings only the
+Kigamboni river to Watch, as the ground was dry before it. River levels are still not
 measured anywhere, so the flow stays an estimate until gauges exist. Public alerts do not use these results.

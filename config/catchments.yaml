@@ -18,6 +18,12 @@ catchments:
   - {id: mzinga,         name: Mzinga,                    lon: 39.3143, lat: -6.8857}
   - {id: kigamboni,      name: Kigamboni coast river,     lon: 39.4357, lat: -6.8707, name_checked: false}
 
+# Local knowledge that replaces an estimate. Mbezi: time of concentration of the SCS lag and Kirpich
+# formulas from a local study of the river (5.6 and 6.8 h, mean 6.2; the five-formula median is 8.7), and
+# the usual flow between floods in April (from local readings that are not published; lower in the dry season).
+local:
+  mbezi: {tc_h: 6.2, baseflow_m3s: 1.1}
+
 # Every catchment is split where tributaries join: into about `at_most` sub-catchments, none planned
 # below min_area_km2. Pieces under `join_below` of the planned size are joined to a neighbour.
 sub_catchments: {at_most: 10, min_area_km2: 5, join_below: 0.4}

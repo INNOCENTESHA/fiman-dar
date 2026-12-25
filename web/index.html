@@ -756,14 +756,15 @@
     function renderStage() {
       if (!library) return;
       const t = T[lang];
-      const st = library.stages[Number($("stage").value)];
-      $("stageLine").innerHTML = t.stageLine(st.stage_m, st.area_km2);
+      const whole = (x) => Math.round(x).toLocaleString(), s = library.stages[Number($("stage").value)];
+      const st = { ...s, roads_km: whole(s.roads_km), major_roads_km: whole(s.major_roads_km) };
+      $("stageLine").innerHTML = t.stageLine(st.stage_m, whole(st.area_km2));
       $("stageImpacts").innerHTML = library.impacts_source
         ? t.impacts(st).map((x) => `<li>${x}</li>`).join("") : "";
       const i = Number($("stage").value), ds = (library.districts || []).filter((d) => d.buildings[i] > 0);
       $("districtHead").textContent = ds.length ? t.byDistrict : "";
       $("stageDistricts").innerHTML = ds.slice(0, 12).map((d) =>
-        `<li>${esc(d.name)}: <b>${d.buildings[i].toLocaleString()}</b>, ${d.area_km2[i]} km²</li>`).join("");
+        `<li>${esc(d.name)}: <b>${d.buildings[i].toLocaleString()}</b>, ${whole(d.area_km2[i])} km²</li>`).join("");
     }
     async function showStage() {
       renderStage();

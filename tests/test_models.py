@@ -104,3 +104,18 @@ def test_merge_combines_scenarios(tmp_path):
     out = lf.merge(tmp_path)
     assert [s["rain_24h_mm"] for s in out["scenarios"]] == [50, 120]
     assert (tmp_path / "model.json").exists()
+
+
+def test_small_hollows_are_filled_and_large_ones_kept():
+    pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    dem = np.add.outer(np.zeros(40), np.arange(40, 0, -1) / 10 + 5).astype("float32")  # falls to the east
+    sea = np.zeros(dem.shape, dtype=bool)
+    sea[:, -1] = True
+    dem[5, 5] -= 3
+    dem[20:30, 10:20] -= 3
+    out = lf.level_hollows(dem, sea, 9)
+    assert out[5, 5] == pytest.approx(dem[5, 6], abs=0.11)
+    changed = out != dem
+    assert changed.sum() == 1

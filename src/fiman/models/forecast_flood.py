@@ -280,6 +280,7 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
                                 invert=True)
     dem = np.where(np.isfinite(dem), dem, 0.0).astype("float32")
     dem = np.where(keep | sea, dem, WALL_M).astype("float32")
+    dem = lf.level_hollows(dem, sea, lc["small_hollow_km2"] * 1e6 / res**2)
     n = lf.manning_grid(wc, lc["manning"]) if wc is not None else np.full(dem.shape, lc["manning"]["default"])
     xll, yll = affine.c, affine.f - rows * res
     run_dir = work / f"tile{tile_id}"

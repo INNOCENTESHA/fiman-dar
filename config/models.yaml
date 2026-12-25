@@ -7,6 +7,7 @@ lisflood:
   # Where: whole river basins, config/flood_domains.geojson.
   crs: EPSG:32737
   sea_level_m: 0.5           # cells at or below this are sea: water leaves through them
+  small_hollow_km2: 0.1      # closed hollows up to this size are errors of the 30 m terrain: filled
   storm_hours: 24
   run_hours: 42              # the storm, then time for the water to come down the longer rivers
   peak_hour: 12              # storm centred in the day

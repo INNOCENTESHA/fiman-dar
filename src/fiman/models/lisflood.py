@@ -36,6 +36,23 @@ def par_file(name: str, run_s: int, infiltration_m_s: float) -> str:
         "acceleration", "elevoff", "depthoff", ""])
 
 
+def level_hollows(dem: np.ndarray, sea: np.ndarray, max_cells: float) -> np.ndarray:
+    """Terrain with its small closed hollows filled to the level where they spill.
+
+    A 30 m surface model has thousands of them (between trees and roofs, behind bridges). Water that rains in
+    could never leave, so the model showed puddles that stay for days. Larger hollows are kept: they can be
+    real, and hold floods."""
+    import pyflwdir
+    from scipy import ndimage
+
+    ground = np.where(sea, -9999.0, dem).astype("float32")
+    filled, _ = pyflwdir.dem.fill_depressions(ground, nodata=-9999.0, outlets="edge")
+    label, n = ndimage.label((filled > ground) & ~sea, structure=np.ones((3, 3)))
+    size = np.bincount(label.ravel(), minlength=n + 1)
+    small = (size <= max_cells) & (np.arange(n + 1) > 0)
+    return np.where(small[label], filled, dem).astype("float32")
+
+
 def write_asc(path: Path, arr: np.ndarray, xll: float, yll: float, cell: float, nodata=-9999.0) -> None:
     rows, cols = arr.shape
     head = (f"ncols {cols}\nnrows {rows}\nxllcorner {xll}\nyllcorner {yll}\n"

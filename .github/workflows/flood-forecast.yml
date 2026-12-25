@@ -41,13 +41,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e .
+      - run: pip install -e . shapely
       - name: Rain so far and forecast (Open-Meteo)
         id: decide
         env:
           FORCE: ${{ github.event.inputs.force == 'true' || github.event_name == 'push' }}
           EVENT: ${{ inputs.event }}
         run: |
+          set -o pipefail
           args=""
           if [ -n "$EVENT" ]; then args="--event $EVENT"; fi
           if [ "$FORCE" = "true" ]; then args="--force"; fi

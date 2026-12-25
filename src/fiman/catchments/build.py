@@ -223,6 +223,14 @@ def describe(o: dict, mask, label, idx: int, g: dict, cfg: dict) -> dict:
         "lag_h": round(0.6 * tc, 2),
         "units": units(label, idx, area, g),
     }
+    known = cfg.get("local", {}).get(o["id"], {})
+    if "tc_h" in known:  # local knowledge of the whole catchment's Tc rescales every travel time in it
+        share, c["tc_h"], c["tc_formulas_h"] = known["tc_h"] / tc, known["tc_h"], round(tc, 2)
+        c["lag_h"] = round(0.6 * c["tc_h"], 2)
+        c["tc_range_h"] = [min(c["tc_range_h"][0], c["tc_h"]), max(c["tc_range_h"][1], c["tc_h"])]
+        for u in c["units"]:
+            u["tc_h"], u["route_h"] = round(u["tc_h"] * share, 2), round(u["route_h"] * share, 2)
+    c["baseflow_m3s"] = known.get("baseflow_m3s", 0.0)
     c.update(response(c, cfg))
     return c
 

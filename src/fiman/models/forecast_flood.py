@@ -10,8 +10,6 @@ when rain that could cause flooding has fallen or is forecast.
     python -m fiman.models.forecast_flood rain --out rain.json          # fetch + decide
     python -m fiman.models.forecast_flood tile --rain rain.json --tile 4 --bin lisflood --out out
     python -m fiman.models.forecast_flood merge --rain rain.json --dir out --out web/data/flood_forecast
-
-`rain --event apr` (or a date) replays a past flood: the same five days, with rain from ERA5.
 """
 
 from __future__ import annotations
@@ -27,10 +25,8 @@ from pathlib import Path
 import numpy as np
 
 from fiman import config
-from fiman.models import frames
 from fiman.models import lisflood as lf
 
-ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 API_URL = "https://api.open-meteo.com/v1/forecast"
 MODELS = ("ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
@@ -111,26 +107,19 @@ def snapshot_times(n_files: int, run_s: int, saveint_s: int) -> list[int]:
 
 # ---------------------------------------------------------------- rain + decision
 def fetch_rain(points: list[dict], past_days: int, forecast_days: int, chunk: int = 60,
-               tries: int = 5, event: str | None = None) -> dict:
-    """Hourly rain at the points: around today, or around a past day (`event`, from ERA5)."""
+               tries: int = 5) -> dict:
     import requests
 
-    models = ("era5",) if event else MODELS
-    if event:
-        day = dt.date.fromisoformat(event)
-        period = {"start_date": (day - dt.timedelta(days=past_days)).isoformat(),
-                  "end_date": (day + dt.timedelta(days=forecast_days - 1)).isoformat()}
-    else:
-        period = {"past_days": past_days, "forecast_days": forecast_days}
-    times, hourly = None, {m: [None] * len(points) for m in models}
+    times, hourly = None, {m: [None] * len(points) for m in MODELS}
     for a in range(0, len(points), chunk):
         part = points[a: a + chunk]
         params = {"latitude": ",".join(str(p["lat"]) for p in part),
                   "longitude": ",".join(str(p["lon"]) for p in part),
-                  "hourly": "precipitation", "models": ",".join(models), "timezone": "GMT", **period}
+                  "hourly": "precipitation", "models": ",".join(MODELS), "timezone": "GMT",
+                  "past_days": past_days, "forecast_days": forecast_days}
         for attempt in range(tries):
             try:
-                r = requests.get(ARCHIVE_URL if event else API_URL, params=params, timeout=120)
+                r = requests.get(API_URL, params=params, timeout=120)
                 r.raise_for_status()
                 data = r.json()
                 break
@@ -143,7 +132,7 @@ def fetch_rain(points: list[dict], past_days: int, forecast_days: int, chunk: in
         for k, res in enumerate(data):
             h = res["hourly"]
             times = times or h["time"]
-            for m in models:
+            for m in MODELS:
                 hourly[m][a + k] = h.get(f"precipitation_{m}") or h.get("precipitation")
         time.sleep(3)
     hourly = {m: v for m, v in hourly.items() if all(x is not None for x in v)}
@@ -218,7 +207,7 @@ def run_tile(rain: dict, tile_id: int, binary: Path, out: Path, work: Path, max_
     (run_dir / "f.rain").write_text(rain_series_file(rates))
     run_s, save_s = len(rates) * 3600, int(fc["save_hours"]) * 3600
     par = lf.par_file("f", run_s, lc["infiltration_mm_h"] / 1000 / 3600)
-    par = par.replace(f"saveint {run_s}", f"saveint {save_s}").replace("depthoff\n", "voutput\n")
+    par = par.replace(f"saveint {run_s}", f"saveint {save_s}").replace("depthoff\n", "")
     (run_dir / "f.par").write_text(par)
     print(f"tile {tile_id}: {cols} x {rows} cells, {model} rain {sum(rates):.0f} mm over {len(rates)} h",
           file=sys.stderr, flush=True)
@@ -289,28 +278,11 @@ def run_tile(rain: dict, tile_id: int, binary: Path, out: Path, work: Path, max_
     # depth over time (saved every few hours)
     snaps = sorted((run_dir / "out").glob("f-*.wd"))
     secs = snapshot_times(len(snaps), run_s, save_s)
-    timeline, shots, downhill = [], {}, []
-    reg = frames.region(aoi["bbox"], res)
-    row0, col0, px_lon, px_lat = frames.window(reg, tl["core"])
-    to_crs = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
-    px_x, px_y = to_crs(*np.meshgrid(px_lon, px_lat))
-    px_c, px_r = ~affine * (px_x, px_y)
-    px_r = np.clip(np.floor(px_r).astype(int), 0, rows - 1)
-    px_c = np.clip(np.floor(px_c).astype(int), 0, cols - 1)
+    timeline = []
     for sec, p in zip(secs, snaps, strict=True):
         d = lf.read_asc(p)
         d[~keep] = np.nan
         timeline.append({"hour": sec // 3600, **counts(d)})
-        if sec // 3600 < fc["frames_from_hour"] or not p.with_suffix(".Vx").exists():
-            continue
-        east, north = frames.centre_speed(*(lf.read_asc(p.with_suffix(s)) for s in (".Vx", ".Vy")))
-        wet = np.nan_to_num(d) >= lc["min_depth_m"]
-        downhill.append(frames.downhill_share(dem + np.nan_to_num(d), east, north, wet))
-        shots[f"h{sec // 3600}"] = frames.encode(d, east, north, lc["min_depth_m"])[:, px_r, px_c]
-    out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / f"frames_{tile_id}.npz", row=row0, col=col0,
-                        hours=np.array([int(k[1:]) for k in shots], dtype=int), **shots)
-    print(f"tile {tile_id}: {len(shots)} frames, share flowing downhill {downhill[-6:]}", file=sys.stderr)
 
     start = dt.datetime.fromisoformat(rain["times"][0]) - dt.timedelta(hours=1)
     radius = max(1, int(round(250 / res)))
@@ -338,6 +310,7 @@ def run_tile(rain: dict, tile_id: int, binary: Path, out: Path, work: Path, max_
               "rain_total_mm": round(sum(rates), 1), "rain_mm_h": rates, "cells": int(rows * cols),
               **counts(depth), "timeline": timeline, "hotspots": spots,
               "flooded_buildings": flooded_buildings}
+    out.mkdir(parents=True, exist_ok=True)
     (out / f"tile_{tile_id}.json").write_text(json.dumps(result), encoding="utf-8")
     (out / f"tile_{tile_id}.geojson").write_text(json.dumps(geo), encoding="utf-8")
     print(f"tile {tile_id}: {status} in {took}s; >=0.3 m {result['flooded_km2']['>=0.3m']} km2, "
@@ -427,11 +400,7 @@ def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
         "caveat": "Terrain is a 30 m surface model at 60 m; drains and culverts are missing and the "
                   "weather models are about 10-25 km apart. Treat depths as indicative.",
     }
-    if rain.get("event"):
-        summary.update(event=rain["event"], rain_source="ERA5 (Open-Meteo archive)")
     if results:
-        reg = frames.region(config.load_aoi("dar_es_salaam")["bbox"], float(fc["resolution_m"]))
-        summary["frames"] = {**reg, "hours": frames.merge(tile_dir, reg, out)}
         summary.update(merge_tiles(results))
         summary["file"] = "max_depth.geojson"
         try:
@@ -451,8 +420,6 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="step", required=True)
     a = sub.add_parser("rain", help="fetch rainfall, decide whether to run the model")
     a.add_argument("--out", required=True)
-    a.add_argument("--event",
-                   help="replay a past flood with ERA5 rain: a key of flood_forecast.events, or YYYY-MM-DD")
     a.add_argument("--force", action="store_true", help="run the model even without heavy rain")
     b = sub.add_parser("tile", help="run one tile")
     b.add_argument("--rain", required=True)
@@ -475,11 +442,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps([t["id"] for t in tiles(aoi["bbox"], *fc["tiles"], fc["overlap_deg"])]))
     elif args.step == "rain":
         pts = grid_points(aoi["bbox"], float(fc["rain_step_deg"]), aoi.get("exclude_boxes", []))
-        event = str(fc["events"].get(args.event, args.event)) if args.event else None
-        rain = fetch_rain(pts, int(fc["past_days"]), int(fc["forecast_days"]), event=event)
-        rain["event"] = event
+        rain = fetch_rain(pts, int(fc["past_days"]), int(fc["forecast_days"]))
         dec = decide(rain, float(fc["trigger_mm"]))
-        if args.force or args.event:
+        if args.force:
             dec["run_model"], dec["forced"] = True, True
         rain["decision"] = dec
         Path(args.out).write_text(json.dumps(rain), encoding="utf-8")

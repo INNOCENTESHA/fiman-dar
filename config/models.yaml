@@ -31,7 +31,7 @@ lisflood:
 
 # Rain-driven flood forecast for the whole region (src/fiman/models/forecast_flood.py):
 # observed-so-far plus forecast hourly rain from Open-Meteo, rained onto the terrain with
-# LISFLOOD-FP every 3 hours. The region (config/aoi bbox) is cut into overlapping tiles that
+# LISFLOOD-FP every 6 hours. The region (config/aoi bbox) is cut into overlapping tiles that
 # run in parallel; terrain, friction, infiltration and depth classes come from `lisflood`.
 flood_forecast:
   tiles: [3, 3]              # columns, rows
@@ -40,11 +40,8 @@ flood_forecast:
   rain_step_deg: 0.1         # rain sampled every ~11 km (the weather models are 9-25 km)
   past_days: 2               # rain that has already fallen (wet ground, rivers already up)
   forecast_days: 3
-  save_hours: 2              # depth and speed are saved this often: map frames and dashboard timeline
-  frames_from_hour: 24       # the first day only wets the ground, so the map does not show it
-  trigger_mm: 10             # run only if some place gets at least this much in 24 hours
-  # Past floods to replay on the map (rain from ERA5): the days around each date.
-  events: {apr: "2024-04-23", hid: "2024-05-04"}
+  save_hours: 6              # depth snapshots for the dashboard timeline
+  trigger_mm: 20             # run only if some place gets at least this much in 24 hours
 
 # Wflow (Deltares, MIT licence): daily rain -> soil -> river flow, for the whole Ruvu basin
 # (Uluguru mountains to Bagamoyo) and the Dar es Salaam rivers. Built from open data only.

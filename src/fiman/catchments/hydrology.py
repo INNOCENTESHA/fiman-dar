@@ -159,7 +159,7 @@ def _response(tc: float, route_h: float, zones: int) -> np.ndarray:
 
 
 def hydrograph(c: dict, rain, wet, scale: float = 1.0) -> np.ndarray:
-    """Direct flow (m3/s) at the catchment outlet every STEP_H.
+    """Storm flow (m3/s, without the flow between floods) at the catchment outlet every STEP_H.
 
     c["units"]: the sub-catchments, each with area_km2, tc_h, route_h (river travel time from its
     outlet to the catchment outlet), cn_values and zones, where zones[i][j] is the share of the
@@ -190,8 +190,8 @@ def catchment_mean(c: dict, values) -> np.ndarray:
 
 
 def peak(c: dict, rain, wet, scale: float = 1.0) -> tuple[float, float]:
-    """(peak flow m3/s, hours from the start of the rain series to the peak)."""
-    q = hydrograph(c, rain, wet, scale)
+    """(peak flow m3/s with the flow between floods, hours from the start of the rain series to it)."""
+    q = hydrograph(c, rain, wet, scale) + c.get("baseflow_m3s", 0.0)
     k = int(np.argmax(q))
     return float(q[k]), (k + 1) * STEP_H
 

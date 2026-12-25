@@ -1,34 +1,26 @@
-# Rain-driven flood forecast for the whole region: every 3 hours, fetch the rain of the last
+# Rain-driven flood forecast for the whole region: every 6 hours, fetch the rain of the last
 # 2 days and the next 3 days (Open-Meteo), and when it is heavy enough to flood, run
 # LISFLOOD-FP over the region in tiles side by side. Results go to the Actions cache for the
-# "Public map" workflow, which shows them on the map and the dashboard. Started by hand with an
-# event, it replays a past flood from config/models.yaml instead (rain from ERA5).
+# "Public map" workflow, which shows them on the map and the dashboard.
 name: Flood forecast
 on:
   schedule:
-    - cron: "40 */3 * * *"
+    - cron: "40 */6 * * *"
   push:
     branches: [main]
-    paths: ["src/fiman/models/forecast_flood.py", "src/fiman/models/frames.py", ".github/workflows/flood-forecast.yml"]
+    paths: ["src/fiman/models/forecast_flood.py", ".github/workflows/flood-forecast.yml"]
   workflow_dispatch:
     inputs:
       force:
         description: "Run the flood model even if no heavy rain is expected"
         type: boolean
         default: false
-      event:
-        description: "Replay a past flood instead: its key under flood_forecast.events (apr, hid)"
-        type: string
-        default: ""
 permissions:
   contents: read
   actions: write
 concurrency:
-  group: flood-forecast-${{ inputs.event || 'live' }}
+  group: flood-forecast
   cancel-in-progress: false
-env:
-  OUT: web/data/${{ inputs.event && format('flood_events/{0}', inputs.event) || 'flood_forecast' }}
-  CACHE: ${{ inputs.event && format('flood-event-{0}', inputs.event) || 'flood-forecast' }}
 jobs:
   rain:
     runs-on: ubuntu-latest
@@ -46,10 +38,8 @@ jobs:
         id: decide
         env:
           FORCE: ${{ github.event.inputs.force == 'true' || github.event_name == 'push' }}
-          EVENT: ${{ inputs.event }}
         run: |
           args=""
-          if [ -n "$EVENT" ]; then args="--event $EVENT"; fi
           if [ "$FORCE" = "true" ]; then args="--force"; fi
           python -m fiman.models.forecast_flood rain --out rain.json $args | tee decision.json
           echo "run_model=$(python -c 'import json; print(str(json.load(open("decision.json"))["run_model"]).lower())')" >> "$GITHUB_OUTPUT"
@@ -136,18 +126,13 @@ jobs:
           merge-multiple: true
       - name: Combine tiles
         run: |
-          python -m fiman.models.forecast_flood merge --rain rain.json --dir tiles --out "$OUT"
-          du -sh "$OUT"; ls -la "$OUT"
+          python -m fiman.models.forecast_flood merge --rain rain.json --dir tiles --out web/data/flood_forecast
+          du -sh web/data/flood_forecast; ls -la web/data/flood_forecast
       - name: Save for the public map
         uses: actions/cache/save@v4
         with:
-          path: ${{ env.OUT }}
-          key: ${{ env.CACHE }}-${{ github.run_id }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: result
-          path: ${{ env.OUT }}
-          retention-days: 3
+          path: web/data/flood_forecast
+          key: flood-forecast-${{ github.run_id }}
       - name: Refresh the public map
         if: github.ref == 'refs/heads/main'
         env:

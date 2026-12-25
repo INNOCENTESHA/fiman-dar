@@ -10,7 +10,7 @@
   "use strict";
   const STEP_H = 0.25, STORAGE_RATIO = 0.3, MUSKINGUM_X = 0.25, SUB = 4;
   const WET_MM = [18, 44.5, 71]; // 5-day rain at dry, normal and wet ground
-  const PAST_DAYS = 6, FORECAST_DAYS = 3, EVENT_PAST_H = 24, HOUR = 3600e3;
+  const PAST_DAYS = 7, FORECAST_DAYS = 3, EVENT_PAST_H = 48, HOUR = 3600e3;
   const MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"];
   const LEVELS = ["watch", "warning", "evacuate"];
   const RAINING_MM_H = 0.5; // catchment-mean rain in the last hour that counts as "raining now"
@@ -109,7 +109,8 @@
     for (const [m, series] of Object.entries(rain)) {
       const mean = times.map((_, k) => areaMean(series.map((r) => r[k])));
       const before = series.map((r) => sum(r.slice(Math.max(0, first - 120), first))), wet = before.map(wetness);
-      const flow = hydrograph(c, series.map((r) => r.slice(first).flatMap((v) => Array(per).fill(v / per))), wet);
+      const flow = hydrograph(c, series.map((r) => r.slice(first).flatMap((v) => Array(per).fill(v / per))), wet)
+        .map((q) => q + (c.baseflow_m3s || 0));
       let k = 0;
       flow.forEach((q, i) => { if (q > flow[k]) k = i; });
       const at = Math.min(Math.max(Math.round((now - start) / HOUR / STEP_H) - 1, 0), flow.length - 1);
@@ -156,15 +157,17 @@
   const placeName = (name, lang) => lang === "sw" ? name.replace(" at ", ", ").replace(" near ", ", karibu na ") : name;
   const TEXT = {
     sw: { levels: { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
-      quiet: "Hakuna tukio la mafuriko", quietMore: "Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.",
+      quiet: "Modeli haionyeshi mafuriko", quietMore: "Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.",
       rain: "Mvua inanyesha", rainMore: (p) => `Kwenye: ${p}. Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.`,
       coming: (l) => `Mafuriko yanatarajiwa: ${l}`, flood: (l) => `Mafuriko sasa: ${l}`, more: (n) => ` na mengine ${n}`,
-      place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}` },
+      place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}`,
+      notice: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilikosa mafuriko ya Msimbazi ya tarehe 17 Desemba 2026. Fuata tahadhari za TMA."] },
     en: { levels: { watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
-      quiet: "No flood event", quietMore: "No river is expected to reach Watch level within 3 days.",
+      quiet: "The model shows no flood", quietMore: "No river is expected to reach Watch level within 3 days.",
       rain: "Rain is falling", rainMore: (p) => `Over: ${p}. No river is expected to reach Watch level within 3 days.`,
       coming: (l) => `Flooding expected: ${l}`, flood: (l) => `Flooding now: ${l}`, more: (n) => ` and ${n} more`,
-      place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}` },
+      place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}`,
+      notice: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it missed the Msimbazi flood of 17 December 2026. Follow TMA warnings."] },
   };
   const flowText = (q) => q >= 10 ? Math.round(q).toLocaleString() : q < 0.05 ? "0" : q.toFixed(1);
   const local = (ms, lang, opts) => new Date(ms).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
@@ -180,12 +183,15 @@
              lines: e.places.slice(0, 4).map((r) => t.place(nameOf(r, lang), flowText(r.peak_m3s), peakWhen(r, lang))) };
   }
 
+  // What visitors must know before they use any number here; shown at the top of both pages.
+  const notice = (lang) => TEXT[lang].notice;
+
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   // Where to ask for a sub-catchment's rain: its centre on a 0.05 degree grid, finer than the weather
   // models', so neighbours in the same cell share one request.
   const rainPlace = (u) => u.point.map((x) => (Math.floor(x * 20 + 0.5) / 20).toFixed(2)).join(",");
   const rainPlaces = (catchments) => [...new Set(catchments.flatMap((c) => c.units.map(rainPlace)))];
-  // Live rain, or, for a past moment, the ERA5 record of it.
+  // Live rain, or, for a past moment later than the satellite record, ERA5.
   function rainUrl(catchments, past) {
     const pts = rainPlaces(catchments).map((p) => p.split(",")), q = new URLSearchParams({
       latitude: pts.map((p) => p[0]).join(","), longitude: pts.map((p) => p[1]).join(","),
@@ -208,17 +214,52 @@
       if (rows.every((r) => r && r.some((v) => v != null))) series[m] = rows.map((r) => r.map((v) => Math.max(v || 0, 0)));
     }
     if (!Object.keys(series).length) throw new Error("no weather model returned rain");
+    return all(catchments, times, now, (u) => Object.entries(series).map(([m, r]) => [m, r[asked.indexOf(rainPlace(u))]]));
+  }
+  // rainOf(sub-catchment): [weather model, hourly mm] pairs.
+  function all(catchments, times, now, rainOf) {
     const list = catchments.map((c) => {
-      const rows = c.units.map((u) => asked.indexOf(rainPlace(u)));
-      return assess(c, times, Object.fromEntries(Object.entries(series).map(([m, r]) => [m, rows.map((i) => r[i])])), now);
+      const rain = {};
+      for (const u of c.units) for (const [m, r] of rainOf(u)) (rain[m] = rain[m] || []).push(r);
+      return assess(c, times, rain, now);
     });
     return { now, catchments: list, event: event(list) };
   }
+
+  // A past moment from satellite rain (NOAA CMORPH, src/fiman/satrain.py): month files in rain/.
+  const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
+  function rainMonths(past) {
+    return [...new Set([past - PAST_DAYS * 24 * HOUR, past, past + FORECAST_DAYS * 24 * HOUR].map(monthOf))];
+  }
+  function parseMonths(catchments, months, past) {
+    const from = Date.parse(day(past - PAST_DAYS * 24 * HOUR)), to = Date.parse(day(past + FORECAST_DAYS * 24 * HOUR)) + 24 * HOUR;
+    const times = [], near = (list, x) => list.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(list[b] - x) ? i : b), 0);
+    for (let t = from + HOUR; t <= to; t += HOUR) times.push(t);
+    const seen = new Map();
+    const rainOf = (u) => {
+      const key = u.point.join();
+      if (!seen.has(key)) {
+        const mm = new Array(times.length).fill(0);
+        for (const m of months) {
+          const cell = m.rain[near(m.lat, u.point[0]) * m.lon.length + near(m.lon, u.point[1])];
+          const shift = (Date.parse(m.month + "-01") - from) / HOUR;
+          for (let i = 0; i < cell.length; i += 2) if (cell[i] + shift >= 0 && cell[i] + shift < mm.length) mm[cell[i] + shift] = cell[i + 1];
+        }
+        seen.set(key, mm);
+      }
+      return [["cmorph", seen.get(key)]];
+    };
+    return all(catchments, times, past, rainOf);
+  }
   async function run(catchments, past) {
+    if (past) {
+      const got = await Promise.all(rainMonths(past).map((m) => fetch(`rain/${m}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+      if (got.every(Boolean)) return { ...parseMonths(catchments, got, past), rain: "satellite", past: true, fetched_at: Date.now() };
+    }
     const r = await fetch(rainUrl(catchments, past), { cache: "no-store" });
     if (!r.ok) throw new Error(`rain service: ${r.status}`);
     const res = parse(catchments, await r.json(), past || Date.now());
-    return { ...res, past: !!past, fetched_at: Date.now() };
+    return { ...res, rain: past ? "era5" : "live", past: !!past, fetched_at: Date.now() };
   }
 
   // Rain rate seen by the Meteosat weather satellite (EUMETSAT H SAF H63), a new picture every 15 minutes.
@@ -257,6 +298,6 @@
     return { time, any, url: canvas.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
   }
 
-  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, rainUrl, parse, run,
+  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, notice, rainUrl, parse, rainMonths, parseMonths, run,
            nameOf, placeName, flowText, local, peakWhen, banner };
 });

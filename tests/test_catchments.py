@@ -156,6 +156,12 @@ def test_each_sub_catchment_keeps_its_own_wetness():
     assert a["peak_m3s"] > 2 * b["peak_m3s"]
 
 
+def test_flow_between_floods_is_added_to_the_peak():
+    c = catchment()
+    s = hy.storm(IDF, 100, 24, 10)
+    assert hy.peak({**c, "baseflow_m3s": 1.1}, s, 0.0)[0] == pytest.approx(hy.peak(c, s, 0.0)[0] + 1.1)
+
+
 def test_config_is_complete():
     ids = [c["id"] for c in CFG["catchments"]]
     assert len(ids) == len(set(ids))

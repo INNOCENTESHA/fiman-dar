@@ -87,26 +87,13 @@ jobs:
           restore-keys: |
             model-${{ hashFiles('src/fiman/models/lisflood.py', 'config/models.yaml') }}-
             model-
-      # Rain-driven flood forecast (whole region), run every 3 hours: newest result.
+      # Rain-driven flood forecast (whole region), run every 6 hours: newest result.
       - name: Restore flood forecast
         uses: actions/cache/restore@v4
         with:
           path: web/data/flood_forecast
           key: flood-forecast-latest
           restore-keys: flood-forecast-
-      # Past floods replayed with the same model, run once by hand per event.
-      - name: Restore the April 2024 replay
-        uses: actions/cache/restore@v4
-        with:
-          path: web/data/flood_events/apr
-          key: flood-event-apr-latest
-          restore-keys: flood-event-apr-
-      - name: Restore the Cyclone Hidaya replay
-        uses: actions/cache/restore@v4
-        with:
-          path: web/data/flood_events/hid
-          key: flood-event-hid-latest
-          restore-keys: flood-event-hid-
       # Wflow river model, run daily by the "Wflow river model" workflow: newest result.
       - name: Restore Wflow river flows
         uses: actions/cache/restore@v4

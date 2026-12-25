@@ -60,6 +60,20 @@
     .legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
     .legend .ramp { display: flex; margin-top: 3px; }
     .legend .ramp span { flex: 1; text-align: center; font-size: 11px; padding: 1px 0; }
+    #floodBox { border: 1px solid #e0e6eb; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+    #floodTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    #floodTop .choices { margin: 0; }
+    #floodPlay { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    #playBtn { border: 0; cursor: pointer; width: 40px; height: 40px; border-radius: 50%; padding: 0; flex: none; background: #0b4fa8; color: #fff; }
+    #nowBtn { flex: none; padding: 5px 9px; border: 1px solid #c9d3dd; border-radius: 6px; background: #fff; color: #0b4fa8; font: inherit; font-size: 13px; cursor: pointer; }
+    #nowBtn.on { background: #0b4fa8; color: #fff; border-color: #0b4fa8; }
+    #floodTrack { flex: 1; min-width: 0; position: relative; }
+    #floodSpark { display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px -6px; }
+    #floodTime { display: block; width: 100%; margin: 0; }
+    #floodWhen { margin: 6px 0; font-size: 14px; }
+    #floodBars { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; font-size: 12px; align-items: center; }
+    #floodBars i { display: block; height: 10px; border-radius: 0 3px 3px 0; min-width: 2px; }
+    #floodBars span:nth-child(3n) { text-align: right; font-variant-numeric: tabular-nums; }
     .unit-rain { background: rgba(255,255,255,.85); border: 0; box-shadow: none; padding: 0 4px; font-size: 11px; font-weight: 600; color: #1d2733; }
     .unit-rain::before { display: none; }
     @media (max-width: 600px) { /* phones: map on top, panel as a sheet below it */
@@ -80,6 +94,18 @@
     <div id="event" class="wait" role="status"></div>
     <p class="muted"><span class="live-dot off" id="liveDot"></span><span id="liveAge"></span> <span id="satLine"></span></p>
     <div id="replay" class="choices"></div>
+    <!-- The flood model played over time: extent, depth, speed and danger. -->
+    <section id="floodBox" hidden>
+      <div id="floodTop"><b id="floodTitle"></b><div id="floodModes" class="choices"></div></div>
+      <div id="floodPlay">
+        <button id="playBtn"></button>
+        <div id="floodTrack"><svg id="floodSpark" preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" id="floodTime" step="0.25"></div>
+        <button id="nowBtn" data-t="floodNow"></button>
+      </div>
+      <p id="floodWhen" aria-live="off"></p>
+      <div id="floodBars"></div>
+      <p class="muted" id="floodNote"></p>
+    </section>
     <div id="flowBox" hidden>
       <p id="flowTitle"></p>
       <div id="flowChart"></div>
@@ -139,6 +165,7 @@
   <script src="vendor/leaflet.js"></script>
   <script src="config.js"></script>
   <script src="live.js"></script>
+  <script src="flood.js"></script>
   <script>
     const T = {
       sw: {
@@ -153,6 +180,15 @@
           note: "Makadirio ya modeli, si vipimo vya mto. Gusa bonde kuona mvua ya saa 24 katika kila sehemu yake.",
           notePast: { satellite: "Mvua ya tarehe hii ni ya setilaiti (NOAA CMORPH).", era5: "Mvua ya tarehe hii ni ya ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." } },
         title: "Mafuriko Dar es Salaam",
+        floodNow: "Sasa",
+        fl: { title: "Maji ya mafuriko", modes: { depth: "Kina", speed: "Kasi", danger: "Hatari" }, play: "Cheza", pause: "Simamisha",
+          when: (w, km2) => `<b>${w}</b>: maji yamefunika km² ${km2}`, now: "Sasa",
+          none: "Mvua iliyopo ni ndogo, hakuna mafuriko ya kuonyesha. Chagua Aprili 2024 au Hidaya 2024 hapo juu kuona mafuriko yaliyopita.",
+          bins: { depth: ["m 0.15–0.3", "m 0.3–0.5", "m 0.5–1", "m 1–2", "zaidi ya m 2"], speed: ["chini ya m/s 0.2", "m/s 0.2–0.5", "m/s 0.5–1", "m/s 1–2", "zaidi ya m/s 2"],
+            danger: ["Ndogo", "Magari madogo", "Magari, watoto, wazee", "Watu wote", "Watu na majengo"] },
+          key: { depth: "Kina cha maji (m)", speed: "Kasi ya maji (m/s)", danger: "Hatari kwa" },
+          tip: (d, v, c) => `Kina: <b>m ${d}</b><br>Kasi: <b>m/s ${v}</b><br>Hatari: <b>${c}</b>`,
+          note: (w) => `Mistari myeupe inaonyesha maji yanakoelekea. Modeli iliendeshwa ${w}; mifereji haijaingizwa. Gusa maji kwa maelezo.` },
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         proneHead: "Maeneo yanayokumbwa na mafuriko",
         proneHelp: "Maeneo yaliyo chini karibu na mito, na maeneo ambayo satelaiti huona maji mara kwa mara.",
@@ -164,7 +200,7 @@
         fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
         fcSkip: (mm, t) => `Hakuna mvua ya kusababisha mafuriko: mvua kubwa zaidi ya saa 24 ni mm ${mm} (kiwango cha kuendesha modeli ni mm ${t}).`,
         fcSpot: (n, d, w) => `${n}: hadi <b>m ${d}</b>` + (w ? `, kilele ${w}` : ""),
-        fcNote: (w) => `LISFLOOD-FP kwa eneo lote, inaendeshwa kila saa 6 kwa mvua ya Open-Meteo. Imesasishwa ${w}.`,
+        fcNote: (w) => `LISFLOOD-FP kwa eneo lote, inaendeshwa kila saa 3 kwa mvua ya Open-Meteo. Imesasishwa ${w}.`,
         gaugeHead: "Mito mikuu (makadirio)", gaugeCols: ["Mto", "Sasa", "Kilele"],
         gaugeNote: "Makadirio ya modeli ya GloFAS kwa siku 7 zijazo, si kipimo halisi cha mto.",
         gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
@@ -208,6 +244,15 @@
           note: "Model estimates, not river readings. Choose a catchment to see the 24-hour rain on each part of it.",
           notePast: { satellite: "Rain for this date comes from satellites (NOAA CMORPH).", era5: "Rain for this date comes from ERA5, which often understates short, heavy bursts." } },
         title: "Dar es Salaam floods",
+        floodNow: "Now",
+        fl: { title: "Flood water", modes: { depth: "Depth", speed: "Speed", danger: "Danger" }, play: "Play", pause: "Pause",
+          when: (w, km2) => `<b>${w}</b>: water covers ${km2} km²`, now: "Now",
+          none: "The rain is too light to flood, so there is nothing to show. Choose April 2024 or Hidaya 2024 above to see a past flood.",
+          bins: { depth: ["0.15–0.3 m", "0.3–0.5 m", "0.5–1 m", "1–2 m", "over 2 m"], speed: ["under 0.2 m/s", "0.2–0.5 m/s", "0.5–1 m/s", "1–2 m/s", "over 2 m/s"],
+            danger: ["Low", "Small cars", "Cars, children, elderly", "Everyone", "People and buildings"] },
+          key: { depth: "Water depth (m)", speed: "Water speed (m/s)", danger: "Danger to" },
+          tip: (d, v, c) => `Depth: <b>${d} m</b><br>Speed: <b>${v} m/s</b><br>Danger: <b>${c}</b>`,
+          note: (w) => `White lines show where the water is going. Model run ${w}; drains are not included. Tap the water for details.` },
         rainHead: "Rainfall forecast (next 3 days)",
         proneHead: "Flood-prone areas",
         proneHelp: "Low ground near rivers, and places where satellites keep seeing water in the rainy seasons.",
@@ -219,7 +264,7 @@
         fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
         fcSkip: (mm, t) => `No flood-producing rain: the wettest 24 hours is ${mm} mm (the model runs from ${t} mm).`,
         fcSpot: (n, d, w) => `${n}: up to <b>${d} m</b>` + (w ? `, peak ${w}` : ""),
-        fcNote: (w) => `LISFLOOD-FP over the whole region, run every 6 hours on Open-Meteo rain. Updated ${w}.`,
+        fcNote: (w) => `LISFLOOD-FP over the whole region, run every 3 hours on Open-Meteo rain. Updated ${w}.`,
         gaugeHead: "Main rivers (estimates)", gaugeCols: ["River", "Now", "Peak"],
         gaugeNote: "Estimates from the GloFAS model for the next 7 days, not readings from the river.",
         gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
@@ -256,7 +301,7 @@
     let forecast = null, flood = null;
     let model = null, modelPick = 0;
     let gauges = null, library = null, prone = null, facilityLayer = null;
-    let map = null, fcast = null;
+    let map = null, fcast = null, player = null, floodRun = 0;
     // Live section state: catchments, latest result, satellite picture, chosen catchment and moment.
     let cats = null, live = null, sat = null, liveError = false, livePick = null, shown = null, past = null, liveRun = 0;
     let catchLayer = null, riverLayer = null, satLayer = null;
@@ -289,6 +334,7 @@
       renderGauges();
       renderModel();
       renderForecast();
+      renderFlood();
       renderLive();
       renderLegend();
     }
@@ -345,7 +391,8 @@
         Object.entries(levelColour).map(([k, c]) => row(box(c), k === "none" ? t.calm : T[lang].levels[k])).join("") +
         row(`<span class="sw" style="height:0;border-top:3px solid ${RIVER_COLOUR}"></span>`, t.river) +
         (sat && sat.any ? ramp(t.satRain, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : "") +
-        ((fcast && fcast.ran) || isOpen("model") ? ramp(t.depth, depthColour.map((c, i) =>
+        (player && player.mode !== "depth" ? floodKey() : "") +
+        ((player ? player.mode === "depth" : fcast && fcast.ran && !past) || isOpen("model") ? ramp(t.depth, depthColour.map((c, i) =>
           [c, `${((model && model.depth_classes_m) || [0.15, 0.3, 0.5, 1, 2])[i]}+`, i > 2 ? "#fff" : "#1d2733"])) : "") +
         (isOpen("prone") && prone ? `<div class="head">${T[lang].proneHead}</div>` + [3, 2, 1, 4].map((k) =>
           row(box(prone.colours[k - 1]), T[lang].proneClass[k])).join("") : "") +
@@ -500,6 +547,7 @@
       if (satLayer) satLayer.setOpacity(0);
       renderLive();
       refreshLive();
+      openFlood();
     }
     const catchStyle = (f) => {
       const id = f.properties.id, r = live && live.catchments.find((c) => c.id === id), lv = (r && r.level) || "none";
@@ -561,7 +609,7 @@
         return `<b>${esc(nameOf(l.feature.properties, lang))}</b>` + (r ? `<br>${t.rain24} (${t.rainUnit}): ${r.last_24h_mm.toFixed(1)}<br>${t.flowNow}: ${flowText(r.now_m3s)} m³/s` +
           `<br>${t.peak}: ${flowText(r.peak_m3s)} m³/s, ${esc(peakWhen(r))}` : "");
       }, { sticky: true });
-      catchLayer.on("click", (ev) => choose(ev.layer.feature.properties.id));
+      catchLayer.on("click", (ev) => { if (!(player && player.at(ev.latlng))) choose(ev.layer.feature.properties.id); });
     }).catch((err) => { console.error("catchments unavailable", err); liveError = true; renderLive(); });
 
     // Rain-driven flood forecast for the whole region (main flood layer).
@@ -580,17 +628,84 @@
       $("fcNote").textContent = t.fcNote(new Date(fcast.generated_at).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
         { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium", timeStyle: "short" }));
     }
-    getJson("data/flood_forecast/summary.json").then(async (data) => {
+    getJson("data/flood_forecast/summary.json").then((data) => {
       fcast = data;
       renderForecast();
-      renderLegend();
-      if (!map || !fcast.ran || !fcast.file) return;
-      const geo = await getJson(`data/flood_forecast/${fcast.file}`);
-      L.geoJSON(geo, { style: (f) => ({ stroke: false, fillOpacity: 0.65,
-        fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) })
-        .bindTooltip((l) => `${T[lang].depth}: ${l.feature.properties.min_m}` +
-          (l.feature.properties.max_m ? `–${l.feature.properties.max_m}` : "+")).addTo(map);
+      openFlood();
     }).catch((err) => console.error("flood forecast unavailable", err));
+
+    // ---------- Flood water over time (flood.js): the current run, or the replay of a past flood.
+    let maxLayer = null;
+    async function openFlood() {
+      const run = ++floodRun, key = Object.keys(EVENTS).find((k) => EVENTS[k] === past);
+      if (player) { player.remove(); player = null; }
+      if (maxLayer) { maxLayer.remove(); maxLayer = null; }
+      renderFlood(); renderLegend();
+      if (!map || (past && !key) || (!past && !fcast)) return;
+      const base = past ? `data/flood_events/${key}` : "data/flood_forecast";
+      try {
+        const sum = past ? await getJson(`${base}/summary.json`) : fcast;
+        if (run !== floodRun) return;
+        if (sum.frames && sum.frames.hours.length) {
+          player = new FimanFlood.Player(map, base, sum, renderFloodTime);
+          $("floodTime").min = player.hours[0]; $("floodTime").max = player.hours[player.hours.length - 1];
+          renderFlood();
+          if (past) { await player.show(player.hours[0]); if (!player.still) player.play(true); } else await goNow();
+        } else if (sum.ran && sum.file) { // a result without frames: the deepest water of the run
+          const geo = await getJson(`${base}/${sum.file}`);
+          if (run === floodRun) maxLayer = L.geoJSON(geo, { interactive: false, style: (f) => ({ stroke: false, fillOpacity: 0.65,
+            fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) }).addTo(map);
+        }
+      } catch (err) { console.error("flood frames unavailable", err); }
+      renderFlood(); renderLegend();
+    }
+    const goNow = () => { player.playing = false; player.follow = !past; return player.show(player.hourOf(past || Date.now())); };
+    setInterval(() => { if (player && player.follow && !document.hidden) goNow().catch(console.error); }, 60e3);
+    const floodKey = () => { // on the map key: the same colours as the bars in the panel
+      const t = T[lang].fl, m = player.mode;
+      return `<div class="head">${t.key[m]}</div>` + FimanFlood.MODES[m].colours.map((c, i) =>
+        `<div class="row"><span class="sw" style="background:${c}"></span><span>${t.bins[m][i]}</span></div>`).join("");
+    };
+    function renderFlood() {
+      const t = T[lang].fl, quiet = !player && !past && fcast && !fcast.ran;
+      $("floodBox").hidden = !player && !quiet;
+      $("floodTop").hidden = $("floodPlay").hidden = $("floodBars").hidden = $("floodWhen").hidden = !player;
+      $("floodTop").style.display = $("floodPlay").style.display = $("floodBars").style.display = player ? "" : "none";
+      if (!player) { $("floodNote").textContent = quiet ? t.none : ""; return; }
+      $("floodTitle").textContent = t.title;
+      $("floodModes").innerHTML = Object.entries(t.modes).map(([k, l]) =>
+        `<button data-m="${k}" class="${player.mode === k ? "on" : ""}" aria-pressed="${player.mode === k}">${l}</button>`).join("");
+      $("floodModes").querySelectorAll("button").forEach((b) => { b.onclick = () => { player.setMode(b.dataset.m); renderFlood(); renderLegend(); }; });
+      $("nowBtn").hidden = !!past;
+      $("floodNote").textContent = t.note(local(Date.parse(player.summary.generated_at), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+      // area under at least 0.3 m of water over the run, above the slider
+      const tl = player.summary.timeline.filter((p) => p.hour >= player.hours[0]), top = Math.max(0.01, ...tl.map((p) => p.flooded_km2[">=0.3m"]));
+      const x0 = player.hours[0], w = player.hours[player.hours.length - 1] - x0 || 1;
+      $("floodSpark").setAttribute("viewBox", `0 0 ${w} 1`);
+      $("floodSpark").innerHTML = `<polygon points="0,1 ${tl.map((p) => `${p.hour - x0},${(1 - p.flooded_km2[">=0.3m"] / top).toFixed(3)}`).join(" ")} ${w},1" fill="#9ecae1"/>`;
+      renderFloodTime();
+    }
+    function renderFloodTime() {
+      if (!player) return;
+      const t = T[lang].fl, m = player.mode;
+      $("playBtn").textContent = player.playing ? "❚❚" : "▶";
+      $("playBtn").setAttribute("aria-label", player.playing ? t.pause : t.play);
+      $("nowBtn").className = player.follow ? "on" : "";
+      if (document.activeElement !== $("floodTime") || player.playing) $("floodTime").value = player.hour;
+      if (!player.now) return;
+      const a = player.areas(), sum = a.reduce((x, y) => x + y, 0), top = Math.max(...a, 0.01), num = (v) => v.toFixed(v < 10 ? 1 : 0);
+      const at = local(player.timeOf(player.hour), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      $("floodTime").setAttribute("aria-valuetext", at);
+      $("floodWhen").innerHTML = t.when(player.follow ? `${t.now}, ${at}` : at, num(sum));
+      $("floodBars").innerHTML = a.map((v, i) => `<span>${t.bins[m][i]}</span><i style="width:${((v / top) * 100).toFixed(1)}%;background:${FimanFlood.MODES[m].colours[i]}"></i><span>${num(v)} km²</span>`).join("");
+    }
+    $("playBtn").onclick = () => { player.play(!player.playing); renderFloodTime(); };
+    $("nowBtn").onclick = () => goNow().catch(console.error);
+    $("floodTime").oninput = (ev) => { player.playing = false; player.follow = false; player.show(Number(ev.target.value)).catch(console.error); };
+    if (map) map.on("click", (ev) => {
+      const w = player && player.at(ev.latlng), t = T[lang].fl;
+      if (w) L.popup().setLatLng(ev.latlng).setContent(t.tip(w.depth.toFixed(1), w.speed.toFixed(1), t.bins.danger[w.danger - 1])).openOn(map);
+    });
 
     // LISFLOOD-FP storm scenarios.
     function renderModel() {

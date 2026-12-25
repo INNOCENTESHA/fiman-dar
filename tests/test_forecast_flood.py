@@ -1,14 +1,23 @@
 import numpy as np
+import pytest
 
 from fiman.models import forecast_flood as ff
 
+box = pytest.importorskip("shapely.geometry").box
 
-def test_tiles_cover_bbox_with_overlap():
-    t = ff.tiles([38.7, -7.3, 39.6, -6.35], 3, 3, 0.02)
-    assert len(t) == 9
-    assert t[0]["core"][:2] == [38.7, -7.3] and t[-1]["core"][2:] == [39.6, -6.35]
-    assert t[4]["domain"][0] == round(t[4]["core"][0] - 0.02, 5)
-    assert t[0]["domain"][0] == 38.7  # never beyond the region
+
+def test_domains_are_whole_basins_that_do_not_overlap():
+    doms = ff.domains()
+    assert len({d["id"] for d in doms}) == len(doms) == 8
+    area = sum(d["shape"].area for d in doms)
+    from shapely import union_all
+
+    assert union_all([d["shape"].buffer(0) for d in doms]).area > 0.995 * area
+    city = next(d for d in doms if d["id"] == "city")
+    from shapely.geometry import Point
+
+    assert city["shape"].contains(Point(39.2655, -6.8125)) and city["shape"].contains(Point(39.06, -6.88))
+    assert not any(d["shape"].contains(Point(38.74, -6.71)) for d in doms)  # the Ruvu
 
 
 def test_grid_points_skip_excluded_boxes():
@@ -24,11 +33,27 @@ def test_rolling_max_finds_wettest_day():
     assert ff.rolling_max(np.zeros((1, 0))) == 0.0
 
 
-def test_tile_rain_uses_middle_model():
+def test_domain_rain_uses_middle_model():
     rain = {"times": ["t0", "t1"], "points": [{"lon": 39.1, "lat": -6.8}, {"lon": 39.5, "lat": -6.5}],
-            "hourly": {"a": [[1, 1], [9, 9]], "b": [[5, 5], [0, 0]], "c": [[20, 20], [0, 0]]}}
-    model, rates = ff.tile_rain(rain, [39.0, -6.9, 39.2, -6.7])
-    assert model == "b" and rates == [5.0, 5.0]
+            "hourly": {"a": [[1, 1], [9, 9]], "b": [[5, 5], [0, 0]], "c": [[20, 20], [0, 0]]},
+            "before_mm": {"a": [1, 9], "b": [40, 0], "c": [3, 0]}}
+    assert ff.domain_rain(rain, box(39.0, -6.9, 39.2, -6.7)) == ("b", [5.0, 5.0], 40.0)
+    assert ff.domain_rain(rain, box(39.40, -6.55, 39.42, -6.52))[1] == [0.0, 0.0]  # the nearest point
+
+
+def test_rain_before_the_run_only_wets_the_ground():
+    got = ff.split_before({"times": ["a", "b", "c"], "hourly": {"m": [[4, None, 7]]}}, 2)
+    assert got == {"times": ["c"], "hourly": {"m": [[7]]}, "before_mm": {"m": [4.0]}}
+
+
+def test_runoff_grows_with_wet_ground_and_paving():
+    storm = [0, 20, 40, 20, 0]
+    soil, half = {70.0: 1.0}, {70.0: 0.5, 98.0: 0.5}
+    dry, wet = (sum(ff.runoff(storm, soil, w)) for w in (-1.0, 1.0))
+    assert 0 <= dry < wet < 80
+    assert sum(ff.runoff(storm, half, -1.0)) > dry
+    assert all(v >= 0 for v in ff.runoff(storm, half, 0.0))
+    assert ff.runoff([0.0] * 4, half, 1.0) == [0.0] * 4
 
 
 def test_rain_series_and_snapshots():

@@ -31,20 +31,18 @@ def test_downhill_check_knows_which_way_is_down():
     assert frames.downhill_share(level, -e, -n, wet) == 0.0
 
 
-def test_tiles_join_without_gaps_or_overlap(tmp_path):
-    from fiman.models import forecast_flood as ff
-
+def test_domains_join_without_wiping_each_other(tmp_path):
     reg = frames.region(BBOX, 600)
-    seen = np.zeros((reg["height"], reg["width"]), int)
-    for t in ff.tiles(BBOX, 3, 3, 0.02):
-        r, c, lon, lat = frames.window(reg, t["core"])
-        seen[r:r + lat.size, c:c + lon.size] += 1
-        code = np.full((3, lat.size, lon.size), t["id"] + 1, "uint8")
-        np.savez_compressed(tmp_path / f"frames_{t['id']}.npz", row=r, col=c, hours=np.array([24, 26]),
+    west, east = [38.7, -7.3, 39.3, -6.35], [39.0, -7.3, 39.6, -6.35]  # their boxes overlap
+    for k, core in enumerate((west, east), start=1):
+        r, c, lon, lat = frames.window(reg, core)
+        code = np.zeros((3, lat.size, lon.size), "uint8")
+        inside = lon < 39.15 if k == 1 else lon >= 39.15
+        code[:, :, inside] = k
+        np.savez_compressed(tmp_path / f"frames_{k}.npz", row=r, col=c, hours=np.array([24, 26]),
                             h24=code, h26=code)
-    assert seen.max() == 1 and seen[:-1, :-1].min() == 1  # only the outermost edge may fall outside
     done = frames.merge(tmp_path, reg, tmp_path / "out")
     assert [d["hour"] for d in done] == [24, 26]
     with rasterio.open(tmp_path / "out" / done[0]["file"]) as src:
         a = src.read()
-    assert a.shape == (3, reg["height"], reg["width"]) and set(np.unique(a[:, :-1, :-1])) == set(range(1, 10))
+    assert a.shape == (3, reg["height"], reg["width"]) and set(np.unique(a[:, :-1, :-1])) == {1, 2}

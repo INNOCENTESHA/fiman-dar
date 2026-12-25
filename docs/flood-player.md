@@ -5,8 +5,12 @@ is going and how dangerous it is. All of it comes from one model run, so the lay
 
 ## Where the numbers come from
 
-LISFLOOD-FP 8.2 solves shallow-water flow on a 60 m grid over the whole region (`forecast_flood.py`). Rain
-falls on every cell: the last 2 days and the next 3 days from Open-Meteo. The run is repeated every 3 hours
+LISFLOOD-FP 8.2 solves shallow-water flow on a 60 or 90 m grid (`forecast_flood.py`). It runs in eight pieces, and
+each is one or more **whole river basins** (`config/flood_domains.geojson`), so no river is cut. Rain comes from the last 2 days
+and the next 3 days of Open-Meteo. What soaks in is taken off first with the SCS curve number (land cover, soil, roofs
+and paving, and the rain of the 5 days before), the same method as [the catchments](catchment-response.md). The
+rest falls on every cell. The first version let water soak away at 3 mm an hour for as long as it stood, which drained the
+floods themselves. The run is repeated every 3 hours
 when some place gets 10 mm or more in 24 hours. Depth and speed are saved every 2 hours and packed into one small
 picture per step (`src/fiman/models/frames.py`), which `web/flood.js` unpacks and draws.
 
@@ -36,7 +40,9 @@ workflow by hand with the event `apr` or `hid`. The dates are in `config/models.
 ## Limits
 
 - It is a forecast from rain, not a measurement. No sensor or camera sees the water.
-- A 60 m grid cannot show single streets, drains, culverts or bridges, and speeds in narrow channels are smoothed.
+- The Ruvu is not modelled: its floods come down 300 km of river, not from rain on the lower plain.
+- Every piece gets one rain series, the mean over its area.
+- A 60 or 90 m grid cannot show single streets, drains, culverts or bridges, and speeds in narrow channels are smoothed.
 - The terrain is a surface model: houses and trees are partly in it.
 - Satellites also miss some short, heavy bursts, so a replay can show less water than there was.
 - The map does not trigger public alerts.

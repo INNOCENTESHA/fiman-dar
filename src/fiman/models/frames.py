@@ -88,7 +88,7 @@ def write_png(path: Path, code: np.ndarray) -> None:
 
 
 def merge(tile_dir: Path, reg: dict, out: Path) -> list[dict]:
-    """Join the tiles' frames (frames_*.npz) into one picture per hour; returns what was written."""
+    """Join the domains' frames (frames_*.npz) into one picture per hour; returns what was written."""
     parts = [np.load(p) for p in sorted(tile_dir.glob("frames_*.npz"))]
     hours = sorted({int(h) for p in parts for h in p["hours"]})
     out.mkdir(parents=True, exist_ok=True)
@@ -100,7 +100,8 @@ def merge(tile_dir: Path, reg: dict, out: Path) -> list[dict]:
             if k.size:
                 part = p[f"h{h}"]
                 r, c = int(p["row"]), int(p["col"])
-                full[:, r:r + part.shape[1], c:c + part.shape[2]] = part
+                at = full[:, r:r + part.shape[1], c:c + part.shape[2]]
+                at[:, part[0] > 0] = part[:, part[0] > 0]  # the boxes around the basins overlap
         name = f"h{h:03d}.png"
         write_png(out / name, full)
         done.append({"hour": h, "file": name})

@@ -10,3 +10,15 @@ coarse_from_km2: 5000           # basins this large are mapped on a grid three t
 # Names for basins without a flood-flow estimate (outline only), by a point inside.
 names:
   - {id: ruvu,           name: Ruvu,                 lon: 38.70, lat: -6.90}
+
+# Flood-model domains (config/flood_domains.geojson): whole basins run together, by a point inside each basin. Small coast basins go with the nearest one. The Ruvu has no domain: its floods come
+# down a river 300 km long, which rain on the lower plain alone would not show.
+domains:
+  - {id: north,     resolution_m: 90, points: [[38.90, -6.96], [38.95, -6.51], [38.78, -6.35]]}
+  - {id: mpiji,     resolution_m: 60, points: [[39.03, -6.79]]}
+  - {id: city,      resolution_m: 60, points: [[39.12, -6.68], [39.16, -6.72], [39.11, -6.78], [39.17, -6.82]]}
+  - {id: kizinga,   resolution_m: 60, points: [[39.18, -6.92]]}
+  - {id: mzinga,    resolution_m: 90, points: [[39.07, -7.05]]}
+  - {id: kigamboni, resolution_m: 60, points: [[39.42, -6.94]]}
+  - {id: mkuranga,  resolution_m: 90, points: [[39.31, -7.14]]}
+  - {id: south,     resolution_m: 90, points: [[38.99, -7.51], [39.32, -7.37]]}

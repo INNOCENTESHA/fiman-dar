@@ -162,3 +162,37 @@ def other_rivers(ground: dict, catchments: list[dict], basins: list[dict]) -> di
     area = region(ground).difference(union_all([shape(f["geometry"]) for f in catchments]))
     return rivers([{**v, "geometry": v["geometry"].intersection(area)} for v in ground["ways"]
                    if v["geometry"].intersects(area)], basins)
+
+
+def domains(ground: dict, cfg: dict) -> dict:
+    """Flood-model domains: whole basins that run together, with every small basin in the nearest one."""
+    from rasterio.features import shapes
+    from scipy import ndimage
+    from shapely.geometry import mapping, shape
+
+    label, tr = ground["label"], ground["transform"]
+    rows, cols = crop(np.isin(label, ground["ids"]))
+    label, tr = label[rows, cols], tr * tr.translation(cols.start, rows.start)
+    owner = np.zeros(len(ground["km2"]), dtype="uint8")
+    for k, d in enumerate(cfg["domains"], start=1):
+        for lon, lat in d["points"]:
+            i = int(label[int((lat - tr.f) / tr.e), int((lon - tr.c) / tr.a)])
+            if i not in ground["ids"] or ground["km2"][i] < 20 or owner[i]:
+                raise ValueError(f"domain {d['id']}: no basin of its own at {lon}, {lat}")
+            owner[i] = k
+    small = [i for i in ground["ids"] if not owner[i] and ground["km2"][i] < cfg["coarse_from_km2"]]
+    near = ndimage.distance_transform_edt(owner[label] == 0, return_distances=False, return_indices=True)
+    at = ndimage.maximum_position(label > 0, label, small)
+    for i, (r, c) in zip(small, at, strict=True):
+        owner[i] = owner[label[near[0][r, c], near[1][r, c]]]
+    area = owner[label]
+    feats = []
+    for k, d in enumerate(cfg["domains"], start=1):
+        polys = [shape(s).simplify(0.0003) for s, v in shapes(area, mask=area == k, transform=tr) if v]
+        rings = [[[round(x, 4), round(y, 4)] for x, y in mapping(p)["coordinates"][0]] for p in polys
+                 if p.area > 1e-6]
+        feats.append({"type": "Feature",
+                      "geometry": {"type": "MultiPolygon", "coordinates": [[r] for r in rings]},
+                      "properties": {"id": d["id"], "resolution_m": d["resolution_m"],
+                                     "area_km2": round(float(ground["km2"][owner == k].sum()))}})
+    return {"type": "FeatureCollection", "features": feats}

@@ -230,7 +230,7 @@ or rain over it in the newest Meteosat picture (EUMETSAT H SAF H63, one every 15
 | Input | What it is |
 |---|---|
 | Open-Meteo hourly rain | weather models, including for past hours; not a rain gauge |
-| EUMETSAT H63 | rain rate estimated from satellite; used to show where it is raining, not in the flow |
+| EUMETSAT H63 | rain rate estimated from satellite; used to show where it is raining, not in the flow; the map shows it only inside the river basins |
 | NOAA CMORPH | satellite rain adjusted to gauges, 8 km, for replaying dates from December 2022 to May 2026, without April 2026 (`web/rain/`, made by `src/fiman/satrain.py`) |
 | ERA5 | rain record for later dates; often understates short, heavy bursts |
 

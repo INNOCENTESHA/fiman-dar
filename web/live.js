@@ -119,6 +119,7 @@
         max_24h_mm: wettest(mean.slice(first), 24), last_hour_mm: last >= 0 ? mean[last] : 0,
         last_24h_mm: sum(mean.slice(Math.max(0, last - 23), last + 1)),
         unit_24h_mm: series.map((r) => sum(r.slice(Math.max(0, last - 23), last + 1))),
+        unit_max_24h_mm: series.map((r) => wettest(r.slice(last + 1, last + 73), 24)), // of the next 3 days
         now_m3s: flow[at], rising: at > 3 && flow[at] > flow[at - 4] + 0.05,
         peak_m3s: flow[k], peak_time_utc: new Date(start + (k + 1) * STEP_H * HOUR).toISOString().slice(0, 16),
         level: levelFor(c.level_flows_m3s, flow[k]), level_now: levelFor(c.level_flows_m3s, flow[at]), flow,
@@ -265,37 +266,48 @@
   // Rain rate seen by the Meteosat weather satellite (EUMETSAT H SAF H63), a new picture every 15 minutes.
   const SAT = "https://view.eumetsat.int/geoserver/", SAT_LAYER = "msg_iodc:h63";
   const SAT_FIRST = Date.UTC(2022, 11, 9, 8);
-  const SAT_BOX = { w: 38.4, s: -7.6, e: 39.9, n: -6.1, size: 150 };
+  // All the river basins of prone/region.geojson, in cells of 0.01 degrees.
+  const SAT_BOX = { w: 37.2, s: -7.9, e: 39.6, n: -6.2, width: 240, height: 170 };
   async function satelliteTime() {
     const r = await fetch(SAT + "msg_iodc/h63/ows?service=WMS&version=1.3.0&request=GetCapabilities", { cache: "no-store" });
     const m = r.ok && (await r.text()).match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
     if (!m) throw new Error("no satellite picture time");
     return Date.parse(m[1]);
   }
-  // Browser only: the picture with dry (black) cells made clear, and whether it shows rain at a point.
+  // Browser only: the picture on the web map's projection, with dry (black) cells made clear, and whether
+  // it shows rain at a point. The page cuts it to the river basins.
   async function satellite(past) {
     if (past && past < SAT_FIRST) throw new Error("no satellite picture that far back");
     const time = past ? Math.floor(past / 900e3) * 900e3 : await satelliteTime();
     const b = SAT_BOX, r = await fetch(`${SAT}wms?` + new URLSearchParams({ service: "WMS", version: "1.1.1",
       request: "GetMap", layers: SAT_LAYER, styles: "", srs: "EPSG:4326", bbox: [b.w, b.s, b.e, b.n].join(","),
-      width: b.size, height: b.size, format: "image/png", transparent: "true", time: new Date(time).toISOString() }));
+      width: b.width, height: b.height, format: "image/png", transparent: "true", time: new Date(time).toISOString() }));
     if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) throw new Error(`satellite service: ${r.status}`);
     const bitmap = await createImageBitmap(await r.blob()), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = b.size;
+    canvas.width = b.width;
+    canvas.height = b.height;
     const g = canvas.getContext("2d");
     g.drawImage(bitmap, 0, 0);
-    const px = g.getImageData(0, 0, b.size, b.size);
+    const px = g.getImageData(0, 0, b.width, b.height);
     for (let i = 0; i < px.data.length; i += 4) {
       if (px.data[i] + px.data[i + 1] + px.data[i + 2] < 30) px.data[i + 3] = 0;
     }
     g.putImageData(px, 0, 0);
     const rainAt = (lat, lon) => {
-      const x = Math.floor(((lon - b.w) / (b.e - b.w)) * b.size), y = Math.floor(((b.n - lat) / (b.n - b.s)) * b.size);
-      return x >= 0 && y >= 0 && x < b.size && y < b.size && px.data[(y * b.size + x) * 4 + 3] > 0;
+      const x = Math.floor(((lon - b.w) / (b.e - b.w)) * b.width), y = Math.floor(((b.n - lat) / (b.n - b.s)) * b.height);
+      return x >= 0 && y >= 0 && x < b.width && y < b.height && px.data[(y * b.width + x) * 4 + 3] > 0;
     };
     let any = false;
     for (let i = 3; i < px.data.length && !any; i += 4) any = px.data[i] > 0;
-    return { time, any, url: canvas.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
+    // The rows are even steps of latitude; on the web map they are not.
+    const flat = document.createElement("canvas"), out = flat.getContext("2d");
+    flat.width = b.width;
+    flat.height = b.height * 8;
+    out.imageSmoothingEnabled = false;
+    const up = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const at = (i) => Math.round(((up(b.n) - up(b.n - (i * (b.n - b.s)) / b.height)) / (up(b.n) - up(b.s))) * flat.height);
+    for (let i = 0; i < b.height; i++) out.drawImage(canvas, 0, i, b.width, 1, 0, at(i), b.width, at(i + 1) - at(i));
+    return { time, any, url: flat.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
   }
 
   return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, notice, rainUrl, parse, rainMonths, parseMonths, run,

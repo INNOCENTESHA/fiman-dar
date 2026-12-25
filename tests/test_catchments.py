@@ -170,6 +170,17 @@ def test_config_is_complete():
     assert all(len(v) == 4 for v in CFG["curve_numbers"].values())
 
 
+def test_rivers_keep_every_bend_of_the_mapped_line():
+    shapely = pytest.importorskip("shapely")
+    pytest.importorskip("rasterio")
+    from fiman.catchments import build
+
+    bends = [(39.2, -6.8), (39.20005, -6.80006), (39.2002, -6.80001), (39.2003, -6.8001)]  # 6 to 17 m apart
+    fc = build.rivers([{"class": "river", "name": None, "geometry": shapely.LineString(bends)}], [])
+    drawn = shapely.geometry.shape(fc["features"][0]["geometry"])
+    assert shapely.get_coordinates(drawn) == pytest.approx(np.array(bends), abs=6e-6)
+
+
 def test_rivers_are_cut_at_the_inner_catchment_first():
     shapely = pytest.importorskip("shapely")
     pytest.importorskip("rasterio")

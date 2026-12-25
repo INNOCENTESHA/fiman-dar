@@ -10,7 +10,8 @@ not shape them; the page gets totals, never single homes.
 
 Writes web/prone/prone.png and prone-large.png (one colour per class; the second is the Ruvu, on a coarser
 grid), prone.json (their corners, and the survey totals) and the outlines and
-rivers of basins that have no flood-flow estimate (basins.geojson, basin-rivers.geojson). Needs the output of
+rivers of basins that have no flood-flow estimate (basins.geojson, basin-rivers.geojson), and the area of all
+basins together (region.geojson), which the page cuts satellite rain to. Needs the output of
 `python -m fiman.catchments.build`.
 """
 
@@ -151,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
     outlines = basins.outlines(ground, known, config.load_yaml(config.CONFIG_DIR / "basins.yaml"))
     rivers = basins.other_rivers(ground, known, outlines["features"])
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    for name, data in (("basins", outlines), ("basin-rivers", rivers)):
+    for name, data in (("basins", outlines), ("basin-rivers", rivers),
+                       ("region", basins.shown(ground, known, outlines["features"]))):
         (args.out_dir / f"{name}.geojson").write_text(json.dumps(data) + "\n", encoding="utf-8")
     print(json.dumps(build(ground, args.history, args.survey, args.out_dir)))
     return 0

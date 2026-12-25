@@ -309,7 +309,8 @@ def rivers(ways: list[dict], outlines: list[dict]) -> dict:
                 continue
             if f:
                 left[cls, name] = g.difference(area)
-            line = shapely.set_precision(cut.simplify(0.0001), 0.00001)
+            # Every point of the mapped line stays (1 m rounding), so it lies on the river of the base map.
+            line = shapely.set_precision(cut, 0.00001)
             props = {"catchment": f and f["properties"]["id"], "class": cls, "name": name}
             feats.append({"type": "Feature", "geometry": mapping(line), "properties": props})
     return {"type": "FeatureCollection", "features": feats}

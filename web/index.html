@@ -363,7 +363,7 @@
         `<span style="background:${c};color:${ink || "#fff"}">${l}</span>`).join("")}</div>`;
       const depth = () => ramp(t.depth, depthColour.map((c, i) =>
         [c, `${((model && model.depth_classes_m) || [0.15, 0.3, 0.5, 1, 2])[i]}+`, i > 2 ? "#fff" : "#1d2733"]));
-      const has = { catch: cats, river: cats, satRain: sat, depth: fcast && fcast.ran, prone, rain: forecast, gauges,
+      const has = { catch: cats, river: cats, satRain: sat, depth: fcast && fcast.ran, prone, rain: live && unitGeo, gauges,
         sat: flood && flood.outputs, model, whatif: library, base: true };
       const name = { catch: t.level, river: t.river, satRain: t.satRain, depth: T[lang].fcHead, prone: T[lang].proneHead,
         rain: T[lang].rainHead, gauges: T[lang].gaugeHead, sat: T[lang].floodHead, model: T[lang].modelHead,
@@ -375,7 +375,7 @@
         satRain: () => sat.any ? ramp(t.satScale, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : row("", t.satNone),
         depth, model: depth,
         prone: () => [3, 2, 1, 4, 5].map((k) => row(box(prone.colours[k - 1]), T[lang].proneClass[k])).join(""),
-        rain: () => ramp(t.rain, [["#4a90d9", "<50"], ["#f2c94c", "50+", "#1d2733"], ["#f2994a", "80+"], ["#eb5757", "120+"]]),
+        rain: () => ramp(t.rain, [["#e3eefa", "<10", "#1d2733"], ["#a9cdf0", "10+", "#1d2733"], ["#4a90d9", "25+"], ["#f2c94c", "50+", "#1d2733"], ["#f2994a", "80+"], ["#eb5757", "120+"]]),
         gauges: () => Object.entries(gaugeColour).map(([k, c]) => row(dot(c), T[lang].gaugeLevels[k])).join(""),
         sat: () => row(box(SAT_COLOUR), t.sat),
         whatif: () => row(box(WHATIF_COLOUR), t.whatif) + row(dot("#eb5757"), t.facility) + row(dot("#9aa5b1"), t.facilityOk),
@@ -388,20 +388,13 @@
         (on[k] ? `<div class="key">${key[k]()}</div>` : "")).join("") + "</details>";
       el.querySelector("details").scrollTop = at;
     }
-    const rainColor = (mm) => mm >= 120 ? "#eb5757" : mm >= 80 ? "#f2994a" : mm >= 50 ? "#f2c94c" : "#4a90d9";
+    const rainColor = (mm) => mm >= 120 ? "#eb5757" : mm >= 80 ? "#f2994a" : mm >= 50 ? "#f2c94c" : mm >= 25 ? "#4a90d9" : mm >= 10 ? "#a9cdf0" : "#e3eefa";
 
     render();
     getJson("data/forecast.json").then((data) => {
       forecast = data;
       $("rainBox").hidden = false;
       render();
-      if (!map) return;
-      for (const p of forecast.points) {
-        L.circleMarker([p.lat, p.lon], {
-          radius: 7 + Math.min(p.median_24h_mm, 120) / 6,
-          color: "#fff", weight: 2, fillColor: rainColor(p.median_24h_mm), fillOpacity: 0.85,
-        }).bindTooltip(`${esc(p.name)}: ${p.median_24h_mm} mm`).addTo(groups.rain);
-      }
     }).catch((err) => console.error("rain forecast unavailable", err));
 
     // Flood map: the Google Cloud bucket if configured, otherwise the open-data result
@@ -453,6 +446,7 @@
       if (catchLayer) catchLayer.setStyle(catchStyle);
       if (riverLayer) riverLayer.setStyle(riverStyle);
       drawUnits();
+      drawRain();
     }
     function showOnMap(layer) {
       const wide = window.innerWidth > 600; // keep it clear of the panel
@@ -481,6 +475,34 @@
           .setLatLng(u.point).setContent(`${r.unit_24h_mm[i].toFixed(0)} mm`));
       });
       unitLayer.addTo(groups.catch);
+    }
+    // Rain expected: the wettest 24 hours of the next 3 days, on the outline of each sub-catchment.
+    function drawRain() {
+      if (!map || !unitGeo || !live) return;
+      const mm = (p) => live.catchments.find((c) => c.id === p.catchment).unit_max_24h_mm[p.unit - 1];
+      groups.rain.clearLayers();
+      L.geoJSON(unitGeo, { style: (f) => ({ color: "#fff", weight: 1, fillColor: rainColor(mm(f.properties)), fillOpacity: 0.7 }) })
+        .bindTooltip((l) => `${esc(nameOf(live.catchments.find((c) => c.id === l.feature.properties.catchment), lang))}: ` +
+          `${mm(l.feature.properties).toFixed(0)} mm`, { sticky: true }).addTo(groups.rain);
+    }
+    // Satellite rain, cut to the outlines of the river basins (prone/region.geojson).
+    let basinArea = null, satImage = null;
+    function satelliteLayer(s) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const [[south, west], [north, east]] = s.bounds, crs = L.CRS.EPSG3857;
+      const a = crs.project(L.latLng(north, west)), b = crs.project(L.latLng(south, east)), k = 10; // units of 10 m
+      const w = (b.x - a.x) / k, h = (a.y - b.y) / k;
+      const path = basinArea.features.flatMap((f) => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates)
+        .flat().map((ring) => "M" + ring.map(([lon, lat]) => {
+          const p = crs.project(L.latLng(lat, lon));
+          return `${((p.x - a.x) / k).toFixed(0)} ${((a.y - p.y) / k).toFixed(0)}`;
+        }).join("L") + "Z").join("");
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.setAttribute("preserveAspectRatio", "none");
+      svg.innerHTML = `<clipPath id="basinClip"><path clip-rule="evenodd" d="${path}"/></clipPath><g clip-path="url(#basinClip)">` +
+        `<image width="${w}" height="${h}" preserveAspectRatio="none" style="image-rendering:pixelated"/></g>`;
+      satImage = svg.querySelector("image");
+      return L.svgOverlay(svg, s.bounds, { opacity: 0.7, attribution: "Rain: EUMETSAT H SAF, Open-Meteo" }).addTo(groups.satRain);
     }
     // Flow of one catchment: from 24 hours before "now" to 3 days after.
     function drawFlow(r) {
@@ -551,13 +573,15 @@
       const rain = FimanLive.run(cats, when).then((res) => {
         if (id === liveRun) { live = res; liveError = false; }
       }).catch((err) => { console.error(err); if (id === liveRun) liveError = true; });
-      const picture = FimanLive.satellite(when).then((s) => {
+      const picture = FimanLive.satellite(when).then(async (s) => {
+        basinArea = basinArea || await getJson("prone/region.geojson");
         if (id !== liveRun) return;
         sat = { ...s, over: cats.filter((c) => c.units.some((u) => s.rainAt(...u.point))) };
         renderLegend();
         if (!map) return;
-        if (satLayer) satLayer.setUrl(s.url).setOpacity(0.7);
-        else satLayer = L.imageOverlay(s.url, s.bounds, { opacity: 0.7, attribution: "Rain: EUMETSAT H SAF, Open-Meteo" }).addTo(groups.satRain);
+        satLayer = satLayer || satelliteLayer(s);
+        satLayer.setOpacity(0.7);
+        satImage.setAttribute("href", s.url);
       }).catch((err) => {
         console.error(err);
         if (id !== liveRun) return;
@@ -584,7 +608,7 @@
       geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
       catchLayer = L.geoJSON(geo, { style: catchStyle }).addTo(groups.catch).bringToBack();
       renderLegend();
-      getJson("data/catchments/units.geojson").then((d) => { unitGeo = d; drawUnits(); })
+      getJson("data/catchments/units.geojson").then((d) => { unitGeo = d; drawUnits(); drawRain(); })
         .catch((err) => console.error("sub-catchments unavailable", err));
       getJson("data/catchments/rivers.geojson").then((rivers) => {
         const own = { ...rivers, features: rivers.features.filter((f) => f.properties.catchment) };

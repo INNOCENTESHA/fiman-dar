@@ -152,6 +152,19 @@ def region(ground: dict):
                                                                            transform=tr) if v])
 
 
+def shown(ground: dict, catchments: list[dict], outlines: list[dict]) -> dict:
+    """The area of all whole basins, with exactly the outlines that the map draws. Layers are cut to it."""
+    from shapely import set_precision, union_all
+    from shapely.geometry import mapping, shape
+
+    drawn = union_all([shape(f["geometry"]).buffer(0) for f in catchments + outlines])
+    # What is left are the small coastal basins, which have no outline of their own.
+    rest = region(ground).difference(drawn).simplify(0.0008)
+    area = set_precision(union_all([drawn, rest]).buffer(0.00005, join_style="mitre"), 0.0001)
+    return {"type": "FeatureCollection",
+            "features": [{"type": "Feature", "properties": {}, "geometry": mapping(area)}]}
+
+
 def other_rivers(ground: dict, catchments: list[dict], basins: list[dict]) -> dict:
     """The mapped rivers of the whole basins, without those of the catchments (rivers.geojson has them)."""
     from shapely import union_all

@@ -27,9 +27,11 @@ def bci_file(xmin: float, ymin: float, xmax: float, ymax: float) -> str:
 
 
 def par_file(name: str, run_s: int, infiltration_m_s: float) -> str:
+    """Settings of one run. `initial_tstep` is also the longest time step the acceleration solver may take
+    (user manual); it still shortens the step by itself where the water is deep (Courant condition)."""
     return "\n".join([
         "DEMfile dem.asc", "manningfile n.asc", f"rainfall {name}.rain", "bcifile domain.bci",
-        f"resroot {name}", "dirroot out", f"sim_time {run_s}", "initial_tstep 1",
+        f"resroot {name}", "dirroot out", f"sim_time {run_s}", "initial_tstep 10",
         f"saveint {run_s}", "massint 3600", f"infiltration {infiltration_m_s:.3e}",
         "acceleration", "elevoff", "depthoff", ""])
 

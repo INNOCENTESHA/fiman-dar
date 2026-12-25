@@ -222,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         fc, cells = stage_polygons(hand, st, affine, crs, cfg["polygon_simplify_m"])
         (out / f"stage_{st:.1f}.geojson").write_text(json.dumps(round_coords(fc)), encoding="utf-8")
         areas.append(round(cells * res * res / 1e6, 2))
+    no_river = polygons(basin & ~np.isfinite(hand), affine, crs, cfg["polygon_simplify_m"])
+    (out / "no_river.geojson").write_text(json.dumps(round_coords(no_river)), encoding="utf-8")
     del dem
     print(f"basin {basin.sum() * res * res / 1e6:.1f} km2; areas by stage {areas}", file=sys.stderr)
 

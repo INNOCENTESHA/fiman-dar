@@ -156,9 +156,9 @@
         rainHead: "Utabiri wa mvua (siku 3 zijazo)",
         proneHead: "Maeneo yanayokumbwa na mafuriko",
         proneHelp: "Maeneo yaliyo chini karibu na mito, na maeneo ambayo satelaiti huona maji mara kwa mara.",
-        proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti"],
+        proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti", "Haijapimwa: pwani isiyo na mto kwenye ramani"],
         proneCols: ["Eneo", "Urefu juu ya mto", "Nyumba zilizowahi kufurika"], proneAbove: (a, b) => `m ${a}–${b}`, proneRest: "Nje ya maeneo haya",
-        proneNote: (n) => `Safu ya mwisho: majibu ya kaya ${n} karibu na mto Msimbazi (Ramani Huria, 2017–2018). Kwingine ramani hii haijalinganishwa na majibu ya wakazi. Mafuriko ya mifereji iliyoziba hayaonyeshwi.`,
+        proneNote: (n) => `Safu ya mwisho: majibu ya kaya ${n} karibu na mto Msimbazi (Ramani Huria, 2017–2018). Kwingine ramani hii haijalinganishwa na majibu ya wakazi. Rangi ya kijivu haimaanishi salama. Mafuriko ya mifereji iliyoziba hayaonyeshwi.`,
         floodHead: "Maji yaliyoonekana na satelaiti",
         fcHead: "Utabiri wa kina cha maji", dashLink: "Takwimu",
         fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
@@ -211,9 +211,9 @@
         rainHead: "Rainfall forecast (next 3 days)",
         proneHead: "Flood-prone areas",
         proneHelp: "Low ground near rivers, and places where satellites keep seeing water in the rainy seasons.",
-        proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite"],
+        proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite", "Not checked: coast with no mapped river"],
         proneCols: ["Area", "Height above river", "Homes ever flooded"], proneAbove: (a, b) => `${a}–${b} m`, proneRest: "Outside these areas",
-        proneNote: (n) => `Last column: answers of ${n} households near the Msimbazi (Ramani Huria, 2017–2018). Elsewhere this map has not been checked with residents. Flooding from blocked drains is not shown.`,
+        proneNote: (n) => `Last column: answers of ${n} households near the Msimbazi (Ramani Huria, 2017–2018). Elsewhere this map has not been checked with residents. Grey does not mean safe. Flooding from blocked drains is not shown.`,
         floodHead: "Water seen by satellite",
         fcHead: "Flood depth forecast", dashLink: "Statistics",
         fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
@@ -347,7 +347,7 @@
         (sat && sat.any ? ramp(t.satRain, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : "") +
         ((fcast && fcast.ran) || isOpen("model") ? ramp(t.depth, depthColour.map((c, i) =>
           [c, `${((model && model.depth_classes_m) || [0.15, 0.3, 0.5, 1, 2])[i]}+`, i > 2 ? "#fff" : "#1d2733"])) : "") +
-        (isOpen("prone") && prone ? `<div class="head">${T[lang].proneHead}</div>` + [3, 2, 1, 4].map((k) =>
+        (isOpen("prone") && prone ? `<div class="head">${T[lang].proneHead}</div>` + [3, 2, 1, 4, 5].map((k) =>
           row(box(prone.colours[k - 1]), T[lang].proneClass[k])).join("") : "") +
         (isOpen("rain") ? ramp(t.rain, [["#4a90d9", "<50"], ["#f2c94c", "50+", "#1d2733"], ["#f2994a", "80+"], ["#eb5757", "120+"]]) : "") +
         (isOpen("gauges") ? `<div class="head">${t.gauge}</div>` + Object.entries(gaugeColour).map(([k, c]) =>

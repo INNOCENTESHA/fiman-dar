@@ -12,12 +12,16 @@ It is one picture, `web/prone/prone.png`, made by `src/fiman/library/prone.py`.
 | Lower risk | 3 to 5 m | 14% of 2,702 |
 | Outside | more than 5 m | 3% of 21,901 |
 | Water seen by satellite | elsewhere, new water in at least 2 of 12 rainy seasons | not covered by the survey |
+| Not checked (grey) | land that drains straight to the sea, with no mapped river | only 1 home asked |
 
 - **Height above the nearest river** comes from the Copernicus GLO-30 surface model, with OpenStreetMap rivers
   burned in (the same data as "What if the river rises?").
 - **Satellite water** comes from 383 Sentinel-1 radar pictures from October 2015 to December 2026
   (`src/fiman/flood_mapping/history.py`). Each is compared with the dry season before it. Cells within 1.2 km of
   the edge of a radar picture are left out, because false water lines up there.
+
+- **Grey is not "safe".** On about 160 km² of coast, such as Msasani, Masaki and Upanga, water runs straight to the
+  sea, so there is no river to measure height from. Patches under 0.1 km² are left blank.
 
 ## The check with residents
 
@@ -44,4 +48,3 @@ found the same. Radar helps in open land, such as the Ruvu plain and the low gro
 - Agreement is weaker away from the main valley. In several blocks of about 1 km with few floods, under half of
   the flooded homes are found: those floods come from drains and small channels, which this map does not know.
 - Satellite water also includes salt pans, wet farmland and new smooth surfaces such as earthworks.
-- It has not yet been compared with the flood map in the Dar es Salaam City Master Plan 2016-2036.

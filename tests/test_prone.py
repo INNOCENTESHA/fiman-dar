@@ -56,4 +56,5 @@ def test_published_classes_agree_with_residents():
     info = json.loads((ROOT / "web/prone/prone.json").read_text(encoding="utf-8"))
     share = [s["flooded"] / s["homes"] for s in info["survey"]]
     assert share == sorted(share) and share[0] < 0.05 and share[3] > 0.8
-    assert set(info) == {"bounds", "colours", "stages_m", "radar_seasons", "survey"}
+    assert set(info) == {"pictures", "colours", "stages_m", "radar_seasons", "survey"}
+    assert all((ROOT / "web/prone" / p["file"]).exists() for p in info["pictures"])

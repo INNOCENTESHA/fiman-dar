@@ -67,22 +67,12 @@ def _db_stack(ds, band: str) -> np.ndarray:
     return detect.to_db(lin)
 
 
-def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: dict) -> dict:
-    pc = cfg["planetary_computer"]
-    res, crs, bbox = pc["resolution_m"], pc["crs"], aoi["bbox"]
-    cat = catalog()
+def change(cat, event_items: list, base_items: list, bbox, res: float, cfg: dict) -> tuple:
+    """New water in the pictures of one pass, against the dry season.
 
-    event_items = search(cat, pc["collection"], bbox, event)
-    if not event_items:
-        return {"status": "no_scenes"}
-    orbit = event_items[-1].properties.get("sat:relative_orbit")
-    same_orbit = [it for it in event_items if it.properties.get("sat:relative_orbit") == orbit]
-    base_items = [it for it in search(cat, pc["collection"], bbox, baseline)
-                  if it.properties.get("sat:relative_orbit") == orbit]
-    if not base_items:
-        return {"status": "no_baseline", "relative_orbit": orbit}
-
-    ev_ds = _load(same_orbit, "vv", bbox, crs, res)
+    Returns (new water, seen by the radar in both, grid, which extra masks were used)."""
+    crs = cfg["planetary_computer"]["crs"]
+    ev_ds = _load(event_items, "vv", bbox, crs, res)
     base_ds = _load(base_items, "vv", bbox, crs, res, like=ev_ds)
     radius = cfg["sentinel1"]["speckle_radius_m"]
     with np.errstate(all="ignore"):
@@ -98,9 +88,27 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
     if gsw_items:
         water = _load(gsw_items, "occurrence", bbox, crs, res, like=ev_ds)["occurrence"].max("time").values
         water = np.where(water > 100, 0, water)  # 255 = no data
-
     mask = detect.detect(event_db, base_db, cfg, res, dem=dem, water_occurrence=water)
-    geobox = ev_ds.odc.geobox
+    return (mask, np.isfinite(event_db) & np.isfinite(base_db), ev_ds.odc.geobox,
+            {"dem": dem is not None, "permanent_water": water is not None})
+
+
+def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: dict) -> dict:
+    pc = cfg["planetary_computer"]
+    res, bbox = pc["resolution_m"], aoi["bbox"]
+    cat = catalog()
+
+    event_items = search(cat, pc["collection"], bbox, event)
+    if not event_items:
+        return {"status": "no_scenes"}
+    orbit = event_items[-1].properties.get("sat:relative_orbit")
+    same_orbit = [it for it in event_items if it.properties.get("sat:relative_orbit") == orbit]
+    base_items = [it for it in search(cat, pc["collection"], bbox, baseline)
+                  if it.properties.get("sat:relative_orbit") == orbit]
+    if not base_items:
+        return {"status": "no_baseline", "relative_orbit": orbit}
+
+    mask, _, geobox, used = change(cat, same_orbit, base_items, bbox, res, cfg)
     mask &= ~exclusion_mask(aoi, geobox.affine, str(geobox.crs), mask.shape)
     return {
         "status": "ok",
@@ -111,7 +119,7 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
         "event_scene_times": [it.datetime.strftime("%Y-%m-%dT%H:%M:%SZ") for it in same_orbit],
         "event_scene_ids": [it.id for it in same_orbit],
         "baseline_scene_count": len(base_items),
-        "masks_used": {"dem": dem is not None, "permanent_water": water is not None},
+        "masks_used": used,
     }
 
 
@@ -183,6 +191,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from fiman.flood_mapping import wide
+
     args = build_parser().parse_args(argv)
     cfg = config.load_flood_config()
     aoi = config.load_aoi(args.aoi)
@@ -194,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = config.dry_season_baseline(event.start, tuple(cfg["baseline"]["dry_season_months"]))
 
     if args.print_latest_scene:
-        items = search(catalog(), cfg["planetary_computer"]["collection"], aoi["bbox"], event)
+        items = search(catalog(), cfg["planetary_computer"]["collection"], wide.region().bounds, event)
         print(items[-1].id if items else "none")
         return 0
 
@@ -218,7 +228,12 @@ def main(argv: list[str] | None = None) -> int:
                        hotspots=hotspot_status(mask, affine, crs, aoi.get("hotspots", []), res),
                        alert_level=level_for(
                            zone["flooded_area_km2"], area_km2))
+        # The area, hotspots and alert level above are for the city's box; the map shows whole river basins.
+        mask &= wide.inside(wide.region(), affine, crs, mask.shape)
         geojson = polygons(mask, affine, crs, cfg["planetary_computer"]["polygon_simplify_m"])
+        rest = wide.run(event, baseline, aoi, cfg)
+        geojson["features"] += rest.pop("features")
+        summary["rest_of_basins"] = rest
         summary["outputs"] = {"vector_geojson": "flood.geojson"}
     else:
         summary.update(result, flooded_area_km2=None, alert_level=None)

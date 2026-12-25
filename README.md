@@ -53,6 +53,10 @@ Change detection on Sentinel-1 radar, which sees through cloud:
 5. Outputs: flood raster and polygons, flooded area, people exposed (WorldPop), and the
    flooded share around hotspots such as Jangwani and Kigogo.
 
+The map covers whole river basins (`src/fiman/flood_mapping/wide.py`). Outside the city's box, older passes of the
+last 12 days fill in what the newest one missed, and water counts only on flood-prone ground. The area, hotspots and
+alert level are still those of the city's box.
+
 All settings are in [`config/flood_mapping.yaml`](config/flood_mapping.yaml).
 
 ## Cloud setup (one time)

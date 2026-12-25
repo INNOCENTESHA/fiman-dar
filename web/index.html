@@ -234,6 +234,7 @@
         updated: "Imesasishwa",
         floodLine: (km2, when) => `Picha ya ${when}: <b>km² ${km2}</b> zina maji zaidi kuliko msimu wa kiangazi. ` +
           "Inaweza kujumuisha maji ya bahari kujaa na mashamba yenye maji, hivyo si uthibitisho wa mafuriko.",
+        floodRest: (km2, seen) => ` Sehemu nyingine za mabonde ya mito: <b>km² ${km2}</b> (satelaiti imeona ${seen}% yake katika siku 12 zilizopita).`,
         noScene: "Hakuna picha mpya ya satelaiti katika siku 12 zilizopita.",
         unavailable: "Taarifa hazipatikani kwa sasa.",
         levels: { none: "Hakuna tahadhari", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
@@ -299,6 +300,7 @@
         updated: "Updated",
         floodLine: (km2, when) => `Image of ${when}: <b>${km2} km²</b> hold more water than in the dry season. ` +
           "This can include high tide and wet fields, so it does not prove a flood.",
+        floodRest: (km2, seen) => ` In the rest of the river basins: <b>${km2} km²</b> (the satellite saw ${seen}% of them in the last 12 days).`,
         noScene: "No new satellite image in the last 12 days.",
         unavailable: "Data is not available right now.",
         levels: { none: "No alert", watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
@@ -334,8 +336,10 @@
       }
       if (flood) {
         const times = flood.event_scene_times || [], when = Date.parse(times[times.length - 1] || flood.event_window[0]);
+        const rest = flood.rest_of_basins;
         $("flood").innerHTML = flood.flooded_area_km2 == null ? t.noScene
-          : t.floodLine(flood.flooded_area_km2.toFixed(1), esc(local(when, { dateStyle: "medium" })));
+          : t.floodLine(flood.flooded_area_km2.toFixed(1), esc(local(when, { dateStyle: "medium" }))) + (rest ? t.floodRest(rest.flooded_area_km2.toFixed(1),
+            Math.floor(100 * rest.seen_area_km2 / rest.area_km2)) : "");
       }
       renderProne();
       renderStage();

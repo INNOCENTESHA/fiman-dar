@@ -15,6 +15,7 @@ that could cause flooding has fallen or is forecast.
     python -m fiman.models.forecast_flood merge --rain rain.json --dir out --out web/data/flood_forecast
 
 `rain --event apr` (or a date) replays a past flood: the same five days, with satellite rain (or ERA5).
+`rain --storm 80` rains 80 mm in 24 hours on every basin instead ("What if heavy rain falls?").
 """
 
 from __future__ import annotations
@@ -117,6 +118,16 @@ def split_before(rain: dict, hours: int) -> dict:
     return {**rain, "times": rain["times"][hours:],
             "before_mm": {m: [total(v) for v in vals] for m, vals in rain["hourly"].items()},
             "hourly": {m: [v[hours:] for v in vals] for m, vals in rain["hourly"].items()}}
+
+
+def storm_rain(total_mm: float, lc: dict) -> dict:
+    """The same bell-shaped 24-hour storm everywhere, on normally wet ground, then hours to drain."""
+    rates = lf.hyetograph(total_mm, lc["storm_hours"], lc["peak_hour"], lc["peak_width_h"])
+    rates += [0.0] * (lc["run_hours"] - len(rates))
+    start = dt.datetime(2000, 1, 1)
+    return {"times": [(start + dt.timedelta(hours=h + 1)).isoformat() for h in range(len(rates))],
+            "points": [{"lat": 0.0, "lon": 0.0}], "hourly": {"storm": [rates]},
+            "before_mm": {"storm": [hy.NORMAL_MM]}, "storm_mm": total_mm}
 
 
 def runoff(rates: list[float], cn: dict[float, float], wet: float) -> list[float]:
@@ -506,6 +517,28 @@ def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
     return summary
 
 
+def merge_storm(rain: dict, tile_dir: Path, out: Path) -> dict:
+    """One storm over all domains, as a scenario of `fiman.models.lisflood.merge`."""
+    results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(tile_dir.glob("tile_*.json"))]
+    missing = {d["id"] for d in domains()} - {r["tile"] for r in results if r["status"] == "ok"}
+    if missing:  # a map with a basin left dry would look like "no flood here"
+        raise RuntimeError(f"storm of {rain['storm_mm']} mm: no result for {', '.join(sorted(missing))}")
+    feats = [f for p in sorted(tile_dir.glob("tile_*.geojson"))
+             for f in json.loads(p.read_text(encoding="utf-8"))["features"]]
+    name = f"rain_{rain['storm_mm']:.0f}mm"
+    total = merge_tiles(results)
+    del total["timeline"]
+    total["hotspots"] = [{"name": h["name"], "max_depth_m": h["max_depth_m"]} for h in total["hotspots"]]
+    res = {"name": name, "rain_24h_mm": rain["storm_mm"], "file": f"{name}.geojson", **total,
+           "runoff_mm": {r["tile"]: r["runoff_mm"] for r in results},
+           "runtime_s": max(r["runtime_s"] for r in results)}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / res["file"]).write_text(json.dumps({"type": "FeatureCollection", "features": feats}),
+                                   encoding="utf-8")
+    (out / f"{name}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    return lf.merge(out)
+
+
 # ---------------------------------------------------------------- CLI
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.models.forecast_flood", description=__doc__,
@@ -515,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--out", required=True)
     a.add_argument("--event",
                    help="replay a past flood: a key of flood_forecast.events, or YYYY-MM-DD")
+    a.add_argument("--storm", type=float, help="instead: a storm of this many mm in 24 hours, everywhere")
     a.add_argument("--force", action="store_true", help="run the model even without heavy rain")
     b = sub.add_parser("tile", help="run one domain")
     b.add_argument("--rain", required=True)
@@ -535,6 +569,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.step == "tiles":
         print(json.dumps([d["id"] for d in domains()]))
+    elif args.step == "rain" and args.storm:
+        rain = storm_rain(args.storm, cfg["lisflood"])
+        Path(args.out).write_text(json.dumps(rain), encoding="utf-8")
     elif args.step == "rain":
         pts = grid_points(region_box(domains()), float(fc["rain_step_deg"]), aoi.get("exclude_boxes", []))
         event = str(fc["events"].get(args.event, args.event)) if args.event else None
@@ -552,6 +589,10 @@ def main(argv: list[str] | None = None) -> int:
         run_tile(rain, args.tile, Path(args.bin), Path(args.out), Path(args.work), args.max_minutes)
     else:
         rain = json.loads(Path(args.rain).read_text(encoding="utf-8"))
+        if "storm_mm" in rain:
+            for s in merge_storm(rain, Path(args.dir), Path(args.out))["scenarios"]:
+                print(s["name"], s["runtime_s"], "s", s["flooded_km2"], s["buildings"], s["runoff_mm"])
+            return 0
         s = merge(rain, rain["decision"], Path(args.dir) if args.dir else None, Path(args.out))
         print(json.dumps({k: s.get(k) for k in ("decision", "ran", "flooded_km2", "buildings")}, indent=1))
         for h in s.get("hotspots", [])[:8]:

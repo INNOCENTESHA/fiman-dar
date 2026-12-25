@@ -4,19 +4,13 @@
 # over the terrain. Here it is used "rain on grid": the storm falls on every cell, so street
 # flooding and the small urban rivers (Msimbazi, Mzinga, Kizinga, Mbezi...) both appear.
 lisflood:
-  source_url: https://zenodo.org/records/13121102/files/LISFLOOD-FP-v8.2.zip?download=1
-  source_md5: a0a607cf68078b56a9c50c7013cafa95
-  # Dar es Salaam city and its river valleys, [west, south, east, north]. The Ruvu floodplain
-  # needs river inflow from Wflow and gets its own domain later.
-  domain: [39.05, -7.00, 39.45, -6.60]
+  # Where: whole river basins, config/flood_domains.geojson.
   crs: EPSG:32737
-  resolution_m: 60
   sea_level_m: 0.5           # cells at or below this are sea: water leaves through them
   storm_hours: 24
-  run_hours: 30              # storm plus 6 hours of draining
+  run_hours: 42              # the storm, then time for the water to come down the longer rivers
   peak_hour: 12              # storm centred in the day
   peak_width_h: 3.0          # spread of the bell-shaped storm (most rain within +/- 6 h)
-  infiltration_mm_h: 3.0     # soil soaking, applied while water stands on a cell
   min_depth_m: 0.15          # shallower water is not mapped as flooding
   depth_classes_m: [0.15, 0.3, 0.5, 1.0, 2.0]
   map_min_depth_m: 0.3       # map polygons start here (keeps files small); counts use all classes

@@ -32,7 +32,7 @@ lives on anyone's personal computer.
 | River gauges with NC FIMAN-style ratings (Normal, Monitor, Minor, Moderate, Major), trend and 7-day forecast peak | GloFAS virtual gauges via Open-Meteo, on the map and feeding alerts | ✅ |
 | **Flood forecast driven by real rain**: rain of the last 2 days plus the next 3 days (Open-Meteo: ECMWF, GFS, ICON, hourly) less what soaks in, run over the terrain every 3 hours, only when 10 mm or more in 24 h has fallen or is forecast somewhere; flood depths, time of peak at hotspots, flooded buildings by district | LISFLOOD-FP in 8 pieces, each of whole river basins (without the Ruvu), run side by side on GitHub Actions, on the public map and the [dashboard](https://innocentesha.github.io/fiman-dar/dashboard.html) | ✅ |
 | **Flood player**: how the water spreads and drains over time, with its depth, speed, direction and danger (AIDR guideline 7-3 classes); follows the clock, and replays April 2024 and Cyclone Hidaya | Frames of the same LISFLOOD-FP run every 2 hours ([how it works](docs/flood-player.md)), drawn in the browser by `web/flood.js` | ✅ |
-| Heavy-rain flood depth scenarios (50, 80, 120, 160 mm in 24 h) with flooded area, buildings and hotspot depths | LISFLOOD-FP 8.2 (open source), rain on grid at 60 m, weekly on GitHub Actions, on the public map | ✅ |
+| Heavy-rain flood depth scenarios (50, 80, 120, 160 mm in 24 h) with flooded area, buildings and hotspot depths | LISFLOOD-FP 8.2 (open source), on whole river basins at 60 or 90 m; what soaks in is taken off by land cover and soil; on GitHub Actions, on the public map | ✅ |
 | River flow model for the Ruvu and Dar es Salaam rivers: 4 years of ERA5 weather plus the 10-day forecast, flow at each gauge | Wflow.jl 1.0.4 (Deltares, open source), daily on GitHub Actions, on the public map | ✅ (uncalibrated) |
 | IoT water level and rain gauges | GSM/LoRaWAN to Supabase | planned |
 
@@ -107,13 +107,14 @@ LISFLOOD-FP automatically (about 5 minutes the first time). Then, in the VS Code
 pytest                                   # tests, no credentials needed
 python -m fiman.forecast                 # rainfall forecast for the region
 python -m fiman.gauges                   # river gauges
-python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir /tmp/model --scenarios 80
+python -m fiman.models.forecast_flood rain --storm 80 --out /tmp/rain.json   # then one group of river basins:
+python -m fiman.models.forecast_flood tile --rain /tmp/rain.json --tile kizinga --bin ~/lisflood-bin/lisflood --out /tmp/tiles
 python -m fiman.models.wflow build --dir /tmp/wflow && python -m fiman.models.wflow forcing --dir /tmp/wflow
 julia -t 4 -e 'using Wflow; Wflow.run(ARGS[1])' /tmp/wflow/wflow_sbm.toml
 python -m fiman.models.wflow report --dir /tmp/wflow --out /tmp/wflow/wflow.json
 ```
 
-An 80 mm storm takes about 20 minutes with 4 cores. Codespaces is free for a limited number
+The storm takes some minutes with 4 cores. Codespaces is free for a limited number
 of hours a month on personal accounts; stop the codespace when you are done.
 
 ## Flood models

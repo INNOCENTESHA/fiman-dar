@@ -1,6 +1,9 @@
+import json
+
 import numpy as np
 import pytest
 
+from fiman.catchments import hydrology as hy
 from fiman.models import forecast_flood as ff
 
 box = pytest.importorskip("shapely.geometry").box
@@ -74,3 +77,28 @@ def test_merge_tiles_sums_regions_and_timeline():
     assert m["flooded_km2"][">=0.3m"] == 3.0 and m["buildings"][">=0.3m"] == 10
     assert m["timeline"][0]["flooded_km2"][">=0.3m"] == 2.0
     assert [h["name"] for h in m["hotspots"]] == ["y", "x"]
+
+
+def test_storm_is_the_same_everywhere_on_normally_wet_ground():
+    lc = ff.settings()["lisflood"]
+    rain = ff.storm_rain(80, lc)
+    for d in ff.domains():
+        model, rates, before = ff.domain_rain(rain, d["shape"])
+        assert model == "storm" and sum(rates) == pytest.approx(80, abs=0.05)
+        assert len(rates) == lc["run_hours"] and hy.wetness(before) == 0
+
+
+def test_a_storm_without_every_basin_is_not_published(tmp_path):
+    rain = {"storm_mm": 80}
+    ids = [d["id"] for d in ff.domains()]
+    for i in ids:
+        r = {"tile": i, "status": "ok", "flooded_km2": {">=0.3m": 1.0}, "buildings": {">=0.3m": 2},
+             "runoff_mm": 9, "runtime_s": 5, "timeline": [],
+             "hotspots": [{"name": i, "max_depth_m": 0.4, "peak_time_utc": "x"}]}
+        (tmp_path / f"tile_{i}.json").write_text(json.dumps(r))
+        (tmp_path / f"tile_{i}.geojson").write_text(json.dumps({"features": [{"id": i}]}))
+    s = ff.merge_storm(rain, tmp_path, tmp_path / "out")["scenarios"][0]
+    assert s["flooded_km2"] == {">=0.3m": len(ids)} and s["buildings"] == {">=0.3m": 2 * len(ids)}
+    (tmp_path / f"tile_{ids[0]}.json").unlink()
+    with pytest.raises(RuntimeError, match=ids[0]):
+        ff.merge_storm(rain, tmp_path, tmp_path / "out")

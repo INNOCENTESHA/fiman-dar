@@ -1,27 +1,20 @@
-# Runs the LISFLOOD-FP storm scenarios (rain on grid) for Dar es Salaam and keeps the results
-# in the Actions cache, which the "Public map" workflow restores. Each storm runs in its own
-# job, side by side (about 20-30 minutes each). Re-runs when the model code or settings
-# change, and weekly to pick up new Overture building data.
+# "What if heavy rain falls?": storms of config/models.yaml on whole river basins with LISFLOOD-FP
+# (src/fiman/models/forecast_flood.py). Each storm and each group of basins runs in its own job. The
+# results go to the Actions cache, which the "Public map" workflow restores. Re-runs when the model
+# code or settings change, and monthly to pick up new Overture building data.
 name: Flood model
 on:
   push:
     branches: [main]
-    paths: ["src/fiman/models/lisflood.py", "src/fiman/flood_mapping/pc.py", "config/models.yaml",
-            ".github/workflows/flood-model.yml"]
+    paths: ["src/fiman/models/lisflood.py", "src/fiman/models/forecast_flood.py", "config/models.yaml",
+            "config/flood_domains.geojson", ".github/workflows/flood-model.yml"]
   schedule:
-    - cron: "30 2 * * 1"
+    - cron: "30 2 1 * *"
   workflow_dispatch:
     inputs:
       scenarios:
         description: "24 h rainfall totals in mm, comma separated (blank = config)"
         required: false
-      run_hours:
-        description: "Simulated hours (blank = config); for quick tests"
-        required: false
-      verbose:
-        description: "Print LISFLOOD-FP's own log"
-        type: boolean
-        default: false
 permissions:
   contents: read
   actions: write
@@ -33,12 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       scenarios: ${{ steps.list.outputs.scenarios }}
+      tiles: ${{ steps.list.outputs.tiles }}
       hash: ${{ steps.hash.outputs.v }}
     steps:
       - uses: actions/checkout@v4
       - name: Model fingerprint
         id: hash
-        run: echo "v=${{ hashFiles('src/fiman/models/lisflood.py', 'config/models.yaml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "v=${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson') }}" >> "$GITHUB_OUTPUT"
       - name: Storms to run
         id: list
         env:
@@ -49,6 +43,7 @@ jobs:
           else
             echo "scenarios=$(grep -E '^ +scenarios_mm:' config/models.yaml | sed -E 's/.*(\[[^]]*\]).*/\1/')" >> "$GITHUB_OUTPUT"
           fi
+          echo "tiles=$(python3 -c 'import json; print(json.dumps([f["properties"]["id"] for f in json.load(open("config/flood_domains.geojson"))["features"]]))')" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake > /dev/null
       - name: Restore LISFLOOD-FP build
@@ -70,11 +65,12 @@ jobs:
   storm:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         mm: ${{ fromJSON(needs.prepare.outputs.scenarios) }}
+        tile: ${{ fromJSON(needs.prepare.outputs.tiles) }}
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev > /dev/null
@@ -89,18 +85,14 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[open-data]"
-      - name: Run the ${{ matrix.mm }} mm storm
+      - name: Storm of ${{ matrix.mm }} mm on ${{ matrix.tile }}
         env:
           OMP_NUM_THREADS: 4
-          RUN_HOURS: ${{ github.event.inputs.run_hours }}
-          VERBOSE: ${{ github.event.inputs.verbose }}
         run: |
-          args="--scenarios ${{ matrix.mm }} --max-minutes 80"
-          if [ -n "$RUN_HOURS" ]; then args="$args --run-hours $RUN_HOURS"; fi
-          if [ "$VERBOSE" = "true" ]; then args="$args --verbose"; fi
-          python -m fiman.models.lisflood --bin ~/lisflood-bin/lisflood --out-dir out $args > /dev/null
-          rm -f out/model.json
-          ls -la out
+          mkdir -p out/${{ matrix.mm }}
+          python -m fiman.models.forecast_flood rain --storm ${{ matrix.mm }} --out out/${{ matrix.mm }}/rain.json
+          python -m fiman.models.forecast_flood tile --rain out/${{ matrix.mm }}/rain.json --tile ${{ matrix.tile }} --bin ~/lisflood-bin/lisflood --out out/${{ matrix.mm }} --max-minutes 100
+          rm -f out/${{ matrix.mm }}/frames_*
       - uses: actions/upload-artifact@v4
         with:
           name: storm-${{ strategy.job-index }}
@@ -116,24 +108,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: storm-*
-          path: web/data/model
+          path: storms
           merge-multiple: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e .
+      - run: pip install -e ".[open-data]"
       - name: Combine storms
         run: |
-          python -m fiman.models.lisflood --out-dir web/data/model --merge > /dev/null
-          python - <<'PY'
-          import json
-          d = json.load(open("web/data/model/model.json"))
-          assert d["scenarios"], "no storm finished"
-          for s in d["scenarios"]:
-              print(s["name"], s["runtime_s"], "s", s["flooded_km2"], s["buildings"])
-              print("  ", [(h["name"], h["max_depth_m"]) for h in s["hotspots"]])
-          PY
+          for d in storms/*/; do
+            python -m fiman.models.forecast_flood merge --rain "$d/rain.json" --dir "$d" --out web/data/model || echo "::warning::$d is incomplete"
+          done
+          test -s web/data/model/model.json
           du -sh web/data/model; ls -la web/data/model
       - name: Save for the public map
         uses: actions/cache/save@v4

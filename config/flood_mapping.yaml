@@ -32,3 +32,8 @@ planetary_computer:
   max_elevation_m: 60       # Copernicus GLO-30; the Msimbazi floodplain lies well below this
   min_elevation_m: 2        # leaves out the sea, tidal flats and mangroves (tide, not flood)
   polygon_simplify_m: 20
+  # The river basins outside the city's box (the Ruvu reaches 200 km inland).
+  rest_of_basins:
+    resolution_m: 40
+    tile_deg: 0.5
+    dry_pictures: 10        # per pass, enough for a steady median

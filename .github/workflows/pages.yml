@@ -113,7 +113,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/data/flood
-          key: flood-dar_es_salaam-${{ steps.scene.outputs.id }}
+          key: flood-basins-${{ steps.scene.outputs.id }}
       - name: Map flood extent
         if: steps.scene.outputs.id != '' && steps.flood-cache.outputs.cache-hit != 'true'
         continue-on-error: true

@@ -22,6 +22,7 @@
     return mm < WET_MM[1] ? (mm - WET_MM[1]) / (WET_MM[1] - WET_MM[0]) : (mm - WET_MM[1]) / (WET_MM[2] - WET_MM[1]);
   }
   function curveNumber(cn, wet) {
+    if (cn >= 98) return cn; // roofs, paving and water: no soil to dry out
     const edge = wet < 0 ? (4.2 * cn) / (10 - 0.058 * cn) : (23 * cn) / (10 + 0.13 * cn);
     return cn + Math.abs(wet) * (edge - cn);
   }

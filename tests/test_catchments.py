@@ -26,6 +26,7 @@ def test_runoff_matches_tr55_worked_value():
 def test_curve_number_moves_with_wetness():
     assert hy.cn_for(80, -1) == pytest.approx(62.7, abs=0.1)
     assert hy.cn_for(80, 1) == pytest.approx(90.2, abs=0.1)
+    assert hy.cn_for(98, -1) == hy.cn_for(98, 1) == 98  # roofs and paving have no soil to dry out
     assert hy.wetness(0) == -1 and hy.wetness(44.5) == 0 and hy.wetness(200) == 1
 
 
@@ -46,6 +47,21 @@ def test_storm_holds_idf_depth_and_peaks_in_the_middle():
     assert s.sum() == pytest.approx(hy.idf_depth(IDF, 24, 10), rel=1e-6)
     assert abs(int(np.argmax(s)) - len(s) // 2) <= 1
     assert hy.storm(IDF, 300, 24, 10).sum() < s.sum()
+
+
+def test_sealed_ground_sheds_a_small_storm_that_dry_soil_soaks_up():
+    c = {**catchment(), "cn_values": [74.0, 98.0], "zones": [[0.8 / 15, 0.2 / 15]] * 15}
+    rain = np.full(8, 1.25)
+    q = hy.hydrograph(c, rain, -1.0)
+    out_mm = q.sum() * hy.STEP_H * 3600 / (c["area_km2"] * 1e3)
+    assert out_mm == pytest.approx(0.2 * float(hy.runoff_mm(10, 98)), rel=0.02) and out_mm > 0.8
+    assert hy.hydrograph(catchment(74.0), rain, -1.0).max() == 0
+
+
+def test_sealed_and_open_ground_average_to_the_tr55_residential_row():
+    share = CFG["sealed_share"][50]
+    mix = [cn * (1 - share) + hy.SEALED_CN * share for cn in CFG["curve_numbers"][50]]
+    assert mix == pytest.approx([77, 85, 90, 92], abs=0.5)
 
 
 def test_flow_conserves_water():

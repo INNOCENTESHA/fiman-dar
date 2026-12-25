@@ -59,8 +59,12 @@ def load(bbox):
     return dem, tr, cover, soil
 
 
-def curve_numbers(cover: np.ndarray, soil: np.ndarray, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
-    """Curve number (condition II) and soil group (0-3 for A-D) per cell; the tighter of two soil layers."""
+def curve_numbers(cover: np.ndarray, soil: np.ndarray,
+                  cfg: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per cell: curve number of the unsealed ground (condition II), sealed share, and soil group.
+
+    The group is 0-3 for A-D, the tighter of two soil layers.
+    """
     group_of = np.full(256, 1)  # unmapped soil (under dense city or water): group B
     for k, g in cfg["soil_groups"].items():
         group_of[int(k)] = "ABCD".index(g)
@@ -69,7 +73,10 @@ def curve_numbers(cover: np.ndarray, soil: np.ndarray, cfg: dict) -> tuple[np.nd
     cn = np.full(cover.shape, 75.0)
     for cls, row in cfg["curve_numbers"].items():
         cn = np.where(cover == int(cls), np.array(row, float)[group], cn)
-    return cn, group
+    sealed = np.zeros(cover.shape)
+    for cls, share in cfg["sealed_share"].items():
+        sealed[cover == int(cls)] = share
+    return cn, sealed, group
 
 
 def smooth_slope(dem: np.ndarray, tr) -> np.ndarray:
@@ -123,17 +130,22 @@ def describe(o: dict, mask, idx: int, g: dict, cfg: dict) -> dict:
     at = lambda f: float(np.interp(f * d.flat[far], pd[::-1], pz[::-1]))  # noqa: E731
     ch_slope = max((at(0.85) - at(0.10)) / (750 * length), 1e-4)
     land_slope = float(g["slope"][mask].mean())
-    cn = g["cn"][mask]
+    cn, sealed = g["cn"][mask], g["sealed"][mask]
     tt = np.maximum(g["hours"][mask] - g["hours"].flat[idx], 0)
     t_vel = float(np.percentile(tt, 99))  # 99%: a few cells on flat ground should not set Tc
-    cn_mean = float(cn.mean())
+
+    def cn_state(wet):  # catchment mean, sealed ground included
+        return float((hy.cn_for(cn, wet) * (1 - sealed) + hy.SEALED_CN * sealed).mean())
+
+    cn_mean = cn_state(0.0)
     tcs = hy.tc_all(area, length, ch_slope, land_slope, float(dem[mask].mean()) - z0, cn_mean, t_vel)
     tcs = {k: float(v) for k, v in tcs.items()}
     tc = float(np.median(list(tcs.values())))
     zone = np.minimum((tt / t_vel * ZONES).astype(int), ZONES - 1)
-    values = np.unique(cn)
+    values = np.union1d(cn, [hy.SEALED_CN])
     zones = np.zeros((ZONES, len(values)))
-    np.add.at(zones, (zone, np.searchsorted(values, cn)), 1.0 / cn.size)
+    np.add.at(zones, (zone, np.searchsorted(values, cn)), (1 - sealed) / cn.size)
+    np.add.at(zones, (zone, len(values) - 1), sealed / cn.size)
     rr, cc = np.nonzero(mask)
     lon, lat = tr.c + (cc + 0.5) * tr.a, tr.f + (rr + 0.5) * tr.e
     points = []
@@ -151,8 +163,8 @@ def describe(o: dict, mask, idx: int, g: dict, cfg: dict) -> dict:
         "relief_m": round(float(np.percentile(dem[mask], 99.9)) - z0),
         "built_up": round(float((cover == 50).mean()), 3), "trees": round(float((cover == 10).mean()), 3),
         "soil_groups": {k: round(float((group == i).mean()), 3) for i, k in enumerate("ABCD")},
-        "cn": {"dry": round(float(hy.cn_for(cn, -1).mean()), 1), "normal": round(cn_mean, 1),
-               "wet": round(float(hy.cn_for(cn, 1).mean()), 1)},
+        "sealed": round(float(sealed.mean()), 3),
+        "cn": {"dry": round(cn_state(-1.0), 1), "normal": round(cn_mean, 1), "wet": round(cn_state(1.0), 1)},
         "tc_methods_h": {k: round(v, 1) for k, v in tcs.items()},
         "tc_h": round(tc, 2), "tc_range_h": [round(min(tcs.values()), 2), round(max(tcs.values()), 2)],
         "lag_h": round(0.6 * tc, 2),
@@ -251,10 +263,10 @@ def main(argv: list[str] | None = None) -> int:
     flw = pyflwdir.from_dem(burned, nodata=-9999.0, transform=tr, latlon=True, outlets="edge")
     upa, dist = flw.upstream_area("km2"), flw.stream_distance(unit="m")
     slope = smooth_slope(dem, tr)
-    cn, group = curve_numbers(cover, soil, cfg)
+    cn, sealed, group = curve_numbers(cover, soil, cfg)
     hours = travel_hours(flw, dem, slope, cover, upa, dist, cfg)
     g = {"dem": dem, "z": flw.dem_adjust(dem), "tr": tr, "cover": cover, "upa": upa, "dist": dist,
-         "slope": slope, "cn": cn, "group": group, "hours": hours, "flw": flw}
+         "slope": slope, "cn": cn, "sealed": sealed, "group": group, "hours": hours, "flw": flw}
     out, feats = [], []
     for o in cfg["catchments"]:
         r, c = int((o["lat"] - tr.f) / tr.e), int((o["lon"] - tr.c) / tr.a)
@@ -275,8 +287,8 @@ def main(argv: list[str] | None = None) -> int:
     d = Path(args.out_dir)
     d.mkdir(parents=True, exist_ok=True)
     (d / "catchments.json").write_text(json.dumps({
-        "method": "SCS curve number by land/soil class, Clark unit hydrograph on the catchment's own "
-                  "time-area curve; uncalibrated", "step_h": hy.STEP_H,
+        "method": "SCS curve number by land/soil class, roofs and paving apart, Clark unit hydrograph "
+                  "on the catchment's own time-area curve; uncalibrated", "step_h": hy.STEP_H,
         "rivers": f"OpenStreetMap via Overture Maps {release}",
         "catchments": out}) + "\n",
         encoding="utf-8")

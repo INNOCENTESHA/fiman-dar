@@ -28,7 +28,7 @@ def catchment(seed):
     zones = rng.random((15, 4))
     v = {"dry": 120, "normal": 80, "wet": 50}
     return {"id": "x", "name": "X", "area_km2": 60.0 + 40 * seed, "tc_h": 3.3 + 2.1 * seed,
-            "cn_values": [58.0, 71.0, 82.0, 94.0], "zones": (zones / zones.sum()).tolist(),
+            "cn_values": [58.0, 71.0, 82.0, 98.0], "zones": (zones / zones.sum()).tolist(),
             "level_flows_m3s": {"watch": 20.0, "warning": 60.0, "evacuate": 5000.0},
             "rain_thresholds_mm": {"watch": {"6": v}}}
 

@@ -17,6 +17,7 @@ BANDS = 3  # lower, middle, upper third of the catchment by travel time
 # Clark storage R as a fraction of Tc. 0.3 gives the standard SCS unit peak (0.208 A / Tp) for a
 # symmetric catchment; see test_clark_matches_scs_unit_peak.
 STORAGE_RATIO = 0.3
+SEALED_CN = 98.0  # roofs, paving and water, TR-55 table 2-2a
 DRY_MM, NORMAL_MM, WET_MM = 18.0, 44.5, 71.0  # centres of the SCS 5-day growing-season classes
 
 
@@ -35,11 +36,13 @@ def wetness(rain_5day_mm: float) -> float:
 
 
 def cn_for(cn2, wet: float):
-    """Curve number between conditions I, II and III, so the response has no sudden jumps."""
+    """Curve number between conditions I, II and III, so the response has no sudden jumps.
+
+    Roofs, paving and water have no soil to dry out, so they stay the same.
+    """
     cn2 = np.asarray(cn2, dtype=float)
-    if wet < 0:
-        return cn2 + (-wet) * (cn_dry(cn2) - cn2)
-    return cn2 + wet * (cn_wet(cn2) - cn2)
+    edge = cn_dry(cn2) if wet < 0 else cn_wet(cn2)
+    return np.where(cn2 >= SEALED_CN, cn2, cn2 + abs(wet) * (edge - cn2))
 
 
 def runoff_mm(rain_mm, cn):

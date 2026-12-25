@@ -693,7 +693,7 @@
           player.setVisible(on.depth);
           $("floodTime").min = player.hours[0]; $("floodTime").max = player.hours[player.hours.length - 1];
           renderFlood();
-          if (past) { await player.show(player.hours[0]); if (!player.still) player.play(true); } else await goNow();
+          if (past) { await player.show(player.hours[0]); if (!player.still && on.depth) player.play(true); } else await goNow();
         } else if (sum.ran && sum.file) { // a result without frames: the deepest water of the run
           const geo = await getJson(`${base}/${sum.file}`);
           if (run === floodRun) maxLayer = L.geoJSON(geo, { interactive: false, style: (f) => ({ stroke: false, fillOpacity: 0.65,

@@ -2,7 +2,7 @@
 # 2 days and the next 3 days (Open-Meteo), and when it is heavy enough to flood, run
 # LISFLOOD-FP over the region in tiles side by side. Results go to the Actions cache for the
 # "Public map" workflow, which shows them on the map and the dashboard. Started by hand with an
-# event, it replays a past flood from config/models.yaml instead (rain from ERA5).
+# event, it replays a past flood from config/models.yaml instead (satellite rain).
 name: Flood forecast
 on:
   schedule:

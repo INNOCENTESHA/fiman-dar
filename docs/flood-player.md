@@ -30,7 +30,7 @@ picture per step (`src/fiman/models/frames.py`), which `web/flood.js` unpacks an
 
 ## Replaying a past flood
 
-April 2024 and Cyclone Hidaya use the same model with ERA5 rain. To run one again, start the "Flood forecast"
+April 2024 and Cyclone Hidaya use the same model with NOAA CMORPH satellite rain. To run one again, start the "Flood forecast"
 workflow by hand with the event `apr` or `hid`. The dates are in `config/models.yaml`.
 
 ## Limits
@@ -38,7 +38,7 @@ workflow by hand with the event `apr` or `hid`. The dates are in `config/models.
 - It is a forecast from rain, not a measurement. No sensor or camera sees the water.
 - A 60 m grid cannot show single streets, drains, culverts or bridges, and speeds in narrow channels are smoothed.
 - The terrain is a surface model: houses and trees are partly in it.
-- ERA5 often understates short, heavy bursts, so a replay can show less water than there was.
+- Satellites also miss some short, heavy bursts, so a replay can show less water than there was.
 - The map does not trigger public alerts.
 
 Source for the danger classes: Australian Institute for Disaster Resilience (2017),

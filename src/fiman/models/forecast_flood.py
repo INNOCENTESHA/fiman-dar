@@ -11,7 +11,7 @@ when rain that could cause flooding has fallen or is forecast.
     python -m fiman.models.forecast_flood tile --rain rain.json --tile 4 --bin lisflood --out out
     python -m fiman.models.forecast_flood merge --rain rain.json --dir out --out web/data/flood_forecast
 
-`rain --event apr` (or a date) replays a past flood: the same five days, with rain from ERA5.
+`rain --event apr` (or a date) replays a past flood: the same five days, with satellite rain (or ERA5).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fiman import config
+from fiman import config, satrain
 from fiman.models import frames
 from fiman.models import lisflood as lf
 
@@ -112,12 +112,19 @@ def snapshot_times(n_files: int, run_s: int, saveint_s: int) -> list[int]:
 # ---------------------------------------------------------------- rain + decision
 def fetch_rain(points: list[dict], past_days: int, forecast_days: int, chunk: int = 60,
                tries: int = 5, event: str | None = None) -> dict:
-    """Hourly rain at the points: around today, or around a past day (`event`, from ERA5)."""
+    """Hourly rain at the points: around today, or around a past day (`event`)."""
     import requests
+
+    if event:  # satellite rain where it is published, otherwise ERA5
+        day = dt.date.fromisoformat(event)
+        sat = satrain.read([(p["lat"], p["lon"]) for p in points], day - dt.timedelta(days=past_days),
+                           day + dt.timedelta(days=forecast_days - 1))
+        if sat:
+            return {"times": [t.isoformat(timespec="minutes") for t in sat[0]], "points": points,
+                    "hourly": {"cmorph": np.round(sat[1], 3).tolist()}}
 
     models = ("era5",) if event else MODELS
     if event:
-        day = dt.date.fromisoformat(event)
         period = {"start_date": (day - dt.timedelta(days=past_days)).isoformat(),
                   "end_date": (day + dt.timedelta(days=forecast_days - 1)).isoformat()}
     else:
@@ -428,7 +435,8 @@ def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
                   "weather models are about 10-25 km apart. Treat depths as indicative.",
     }
     if rain.get("event"):
-        summary.update(event=rain["event"], rain_source="ERA5 (Open-Meteo archive)")
+        summary.update(event=rain["event"], rain_source="NOAA CMORPH satellite rain"
+                       if "cmorph" in rain["hourly"] else "ERA5 (Open-Meteo archive)")
     if results:
         reg = frames.region(config.load_aoi("dar_es_salaam")["bbox"], float(fc["resolution_m"]))
         summary["frames"] = {**reg, "hours": frames.merge(tile_dir, reg, out)}
@@ -452,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("rain", help="fetch rainfall, decide whether to run the model")
     a.add_argument("--out", required=True)
     a.add_argument("--event",
-                   help="replay a past flood with ERA5 rain: a key of flood_forecast.events, or YYYY-MM-DD")
+                   help="replay a past flood: a key of flood_forecast.events, or YYYY-MM-DD")
     a.add_argument("--force", action="store_true", help="run the model even without heavy rain")
     b = sub.add_parser("tile", help="run one tile")
     b.add_argument("--rain", required=True)

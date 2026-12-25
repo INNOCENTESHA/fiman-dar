@@ -43,7 +43,7 @@ flood_forecast:
   save_hours: 2              # depth and speed are saved this often: map frames and dashboard timeline
   frames_from_hour: 24       # the first day only wets the ground, so the map does not show it
   trigger_mm: 10             # run only if some place gets at least this much in 24 hours
-  # Past floods to replay on the map (rain from ERA5): the days around each date.
+  # Past floods to replay on the map : the days around each date.
   events: {apr: "2024-04-23", hid: "2024-05-04"}
 
 # Wflow (Deltares, MIT licence): daily rain -> soil -> river flow, for the whole Ruvu basin

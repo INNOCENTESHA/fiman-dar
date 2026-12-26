@@ -7,7 +7,8 @@ on:
   push:
     branches: [main]
     paths: ["src/fiman/models/lisflood.py", "src/fiman/models/forecast_flood.py", "config/models.yaml",
-            "config/flood_domains.geojson", "config/flood_rivers.geojson", ".github/workflows/flood-model.yml"]
+            "config/flood_domains.geojson", "config/flood_rivers.geojson", "config/aoi/*.yaml",
+            "web/prone/*/region.geojson", ".github/workflows/flood-model.yml"]
   schedule:
     - cron: "30 2 1 * *"
   workflow_dispatch:
@@ -32,7 +33,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Model fingerprint
         id: hash
-        run: echo "v=${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson') }}" >> "$GITHUB_OUTPUT"
+        run: echo "v=${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson', 'config/aoi/*.yaml', 'web/prone/*/region.geojson') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -e . shapely
       - name: Storms to run
         id: list
         env:
@@ -43,7 +49,8 @@ jobs:
           else
             echo "scenarios=$(grep -E '^ +scenarios_mm:' config/models.yaml | sed -E 's/.*(\[[^]]*\]).*/\1/')" >> "$GITHUB_OUTPUT"
           fi
-          echo "tiles=$(python3 -c 'import json; print(json.dumps([f["properties"]["id"] for f in json.load(open("config/flood_domains.geojson"))["features"]]))')" >> "$GITHUB_OUTPUT"
+          tiles=$(python -m fiman.models.forecast_flood tiles)
+          echo "tiles=$tiles" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnuma-dev libnetcdf-dev cmake > /dev/null
       - name: Restore LISFLOOD-FP build

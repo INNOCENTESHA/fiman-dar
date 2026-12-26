@@ -175,8 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     for name, data in (("basins", outlines), ("basin-rivers", rivers),
                        ("region", basins.shown(ground, known, outlines["features"]))):
         (args.out_dir / f"{name}.geojson").write_text(json.dumps(data) + "\n", encoding="utf-8")
-    (config.CONFIG_DIR / "flood_domains.geojson").write_text(
-        json.dumps(basins.domains(ground, cfg)) + "\n", encoding="utf-8")
+    if args.region == config.MAINLAND:  # an island is one domain, made from its region.geojson
+        (config.CONFIG_DIR / "flood_domains.geojson").write_text(
+            json.dumps(basins.domains(ground, cfg)) + "\n", encoding="utf-8")
     print(json.dumps(build(ground, args.history, args.survey, args.out_dir)))
     return 0
 

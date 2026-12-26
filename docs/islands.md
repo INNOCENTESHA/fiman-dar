@@ -12,7 +12,8 @@ are those of the mainland unless this page says otherwise.
 | River flow from live rain ([method](catchment-response.md)) | 5 rivers, 325 km² | 10 rivers, 368 km² |
 | Flood-prone areas ([method](flood-prone.md)) | west and centre; the rest is "not checked" | whole island |
 | "What if the river rises?", rain forecast, newest satellite water, past rain | yes | yes |
-| Water depth forecast (LISFLOOD-FP), main-river gauges (GloFAS), Wflow | no | no |
+| Water depth forecast, replays and "What if heavy rain falls?" (LISFLOOD-FP, [method](flood-player.md)) | west and centre, 60 m grid | whole island, 60 m grid |
+| Main-river gauges (GloFAS), Wflow | no | no |
 | Public alerts | no: thresholds for the islands have not been agreed with anyone | no |
 
 GloFAS cells are about 5 km wide, too coarse for rivers this short.
@@ -26,6 +27,10 @@ GloFAS cells are about 5 km wide, too coarse for rivers this short.
 - **Coral rock.** The east and south of Unguja are porous limestone "with no streams"
   ([Sikat 2011](https://www.itc.nl/library/papers_2011/msc/wrem/sikat.pdf)). A terrain model draws rivers there that do not
   exist, so this ground is grey, "not checked". The line follows the coral-rock bush in ESA WorldCover and is approximate.
+- **Depth model.** Each island runs as one piece, from sea to sea, on its own rain: it runs when some place on that island
+  gets 10 mm or more in 24 hours. Water that reaches the coral rock of Unguja is taken as gone, so no depth is given there.
+  As on the mainland, the rivers drawn on the map are first opened through false dams in the terrain. Here most of them are
+  traced from that same terrain, not mapped.
 - **Sinking streams.** The Mwera, the largest stream, and several in the middle of Unguja sink into the ground. The model
   carries all their water to the coast, so its flows there are probably too high. The highest published flows are 5.7 m³/s
   for the Mwera and 1.6 m³/s for the Zingwe-Zingwe (Halcrow 1994, April to May, quoted by Sikat). They are not
@@ -61,6 +66,14 @@ was found, so nothing there has been checked.
 For the flood-prone map, 13 neighbourhoods named in reports of the floods of 2005, 2015 and 2017 were looked up. 10 of
 them have marked ground within 150 m of their name point; so does 53% of all built-up ground in and around Zanzibar Town. That is only
 slightly better than chance: floods there come mostly from hollows and drains, which this map does not know.
+
+The depth model was checked with the same 13 names. In a storm of 160 mm in 24 hours, 8 of the 13 have water 0.3 m or deeper
+within 250 m of their name point; so does 39% of all built-up ground in and around the town. For water 1 m or deeper it is 4
+of 13 and 13%. That is better than chance, but 13 places are too few to be sure. No measured depth or outline of
+a flood on either island was found, so the depths themselves are unchecked.
+
+The largest modelled ponds on Unguja lie beside the coral rock, for example 1.7 km² near 39.32 E, 5.93 S in the replay of April
+2024. Rain may sink in there too, because the edge of the coral rock is approximate, so they are probably too large.
 
 ## What would help most
 

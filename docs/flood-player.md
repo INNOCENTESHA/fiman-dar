@@ -5,13 +5,14 @@ is going and how dangerous it is. All of it comes from one model run, so the lay
 
 ## Where the numbers come from
 
-LISFLOOD-FP 8.2 solves shallow-water flow on a 60 or 90 m grid (`forecast_flood.py`). It runs in eight pieces, and
-each is one or more **whole river basins** (`config/flood_domains.geojson`), so no river is cut. Rain comes from the last 2 days
+LISFLOOD-FP 8.2 solves shallow-water flow on a 60 or 90 m grid (`forecast_flood.py`). The mainland runs in eight pieces, and
+each is one or more **whole river basins** (`config/flood_domains.geojson`), so no river is cut. [Unguja and
+Pemba](islands.md) are one piece each. Rain comes from the last 2 days
 and the next 3 days of Open-Meteo. What soaks in is taken off first with the SCS curve number (land cover, soil, roofs
 and paving, and the rain of the 5 days before), the same method as [the catchments](catchment-response.md). The
 rest falls on every cell. The first version let water soak away at 3 mm an hour for as long as it stood, which drained the
 floods themselves. The run is repeated every 3 hours
-when some place gets 10 mm or more in 24 hours. Depth and speed are saved every 2 hours and packed into one small
+when some place gets 10 mm or more in 24 hours; the mainland and each island are decided apart. Depth and speed are saved every 2 hours and packed into one small
 picture per step (`src/fiman/models/frames.py`), which `web/flood.js` unpacks and draws.
 
 The terrain is a 30 m satellite surface model, in which bridges, trees and embankments stand across the rivers like dams.

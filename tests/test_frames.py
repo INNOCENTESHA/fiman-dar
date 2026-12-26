@@ -41,7 +41,7 @@ def test_domains_join_without_wiping_each_other(tmp_path):
         code[:, :, inside] = k
         np.savez_compressed(tmp_path / f"frames_{k}.npz", row=r, col=c, hours=np.array([24, 26]),
                             h24=code, h26=code)
-    done = frames.merge(tmp_path, reg, tmp_path / "out")
+    done = frames.merge(sorted(tmp_path.glob("frames_*.npz")), reg, tmp_path / "out")
     assert [d["hour"] for d in done] == [24, 26]
     with rasterio.open(tmp_path / "out" / done[0]["file"]) as src:
         a = src.read()

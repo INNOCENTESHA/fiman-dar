@@ -174,28 +174,37 @@
   const placeName = (name, lang) => lang === "sw" ? name.replace(" at ", ", ").replace(" near ", ", karibu na ") : name;
   const TEXT = {
     sw: { levels: { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
-      quiet: "Modeli haionyeshi mafuriko", quietMore: "Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.",
+      quiet: "Hakuna mafuriko ya mito yanayotarajiwa", low: "Maji yanaweza kutuama maeneo ya chini",
+      lowMore: (n) => `Modeli ya kina inaonyesha maji ya m 0.3 au zaidi kwenye majengo takriban ${n}.`, quietMore: "Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.",
       rain: "Mvua inanyesha", rainMore: (p) => `Kwenye: ${p}. Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.`,
       coming: (l) => `Mafuriko yanatarajiwa: ${l}`, flood: (l) => `Mafuriko sasa: ${l}`, more: (n) => ` na mengine ${n}`,
       place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}`,
       notice: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilikosa mafuriko ya Msimbazi ya tarehe 17 Desemba 2026. Fuata tahadhari za TMA."],
-      noticeIsland: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilionyesha siku sahihi mafuriko 2 tu kati ya 6 yaliyoripotiwa Unguja (2005–2020). Mafuriko ya mifereji na madimbwi ya mjini hayaonyeshwi. Fuata tahadhari za TMA."] },
+      noticeIsland: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilionyesha siku sahihi mafuriko 2 tu kati ya 6 yaliyoripotiwa Unguja (2005–2020). Mafuriko ya mifereji ya mjini hayaonyeshwi. Fuata tahadhari za TMA."] },
     en: { levels: { watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
-      quiet: "The model shows no flood", quietMore: "No river is expected to reach Watch level within 3 days.",
+      quiet: "No river flood expected", low: "Water may collect in low places",
+      lowMore: (n) => `The depth model shows 0.3 m of water or more at about ${n} buildings.`, quietMore: "No river is expected to reach Watch level within 3 days.",
       rain: "Rain is falling", rainMore: (p) => `Over: ${p}. No river is expected to reach Watch level within 3 days.`,
       coming: (l) => `Flooding expected: ${l}`, flood: (l) => `Flooding now: ${l}`, more: (n) => ` and ${n} more`,
       place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}`,
       notice: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it missed the Msimbazi flood of 17 December 2026. Follow TMA warnings."],
-      noticeIsland: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it showed only 2 of 6 floods reported on Unguja (2005–2020) on the right days. Floods from town drains and ponds are not shown. Follow TMA warnings."] },
+      noticeIsland: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it showed only 2 of 6 floods reported on Unguja (2005–2020) on the right days. Floods from town drains are not shown. Follow TMA warnings."] },
   };
   const flowText = (q) => q >= 10 ? Math.round(q).toLocaleString() : q < 0.05 ? "0" : q.toFixed(1);
   const local = (ms, lang, opts) => new Date(ms).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
     { timeZone: "Africa/Dar_es_Salaam", ...opts });
   const peakWhen = (r, lang) => local(Date.parse(r.peak_time_utc + "Z"), lang, { weekday: "short", hour: "2-digit", minute: "2-digit" });
   // The one message at the top of each page: colour class, headline and detail lines (plain text).
-  function banner(e, lang) {
+  // `run` is the result of the depth model for the same days, if there is one: rivers can stay low while it
+  // shows water in low places, and then the message must not say that all is well.
+  const LOW_PLACES = 100; // buildings; a few are flooded in every run, from errors of the terrain
+  function banner(e, lang, run) {
     const t = TEXT[lang], many = e.places.length - 4, rest = many > 0 ? t.more(many) : "";
     const names = e.places.slice(0, 4).map((r) => nameOf(r, lang)).join(", ") + rest;
+    const wet = (run && run.buildings && run.buildings[">=0.3m"]) || 0;
+    const about = wet >= LOW_PLACES ? [t.lowMore(Number(wet.toPrecision(2)).toLocaleString("en"))] : [];
+    if (about.length && (e.kind === "quiet" || e.kind === "rain"))
+      return { tone: "rain", head: t.low, lines: [...about, e.kind === "rain" ? t.rainMore(names) : t.quietMore] };
     if (e.kind === "quiet") return { tone: "none", head: t.quiet, lines: [t.quietMore] };
     if (e.kind === "rain") return { tone: "rain", head: t.rain, lines: [t.rainMore(names)] };
     return { tone: e.level, head: t[e.kind](t.levels[e.level]),

@@ -11,7 +11,7 @@ box = pytest.importorskip("shapely.geometry").box
 
 def test_domains_are_whole_basins_that_do_not_overlap():
     doms = ff.domains()
-    assert len({d["id"] for d in doms}) == len(doms) == 8
+    assert len({d["id"] for d in doms}) == len(doms) == 8 + 2
     area = sum(d["shape"].area for d in doms)
     from shapely import union_all
 
@@ -90,15 +90,58 @@ def test_storm_is_the_same_everywhere_on_normally_wet_ground():
 
 def test_a_storm_without_every_basin_is_not_published(tmp_path):
     rain = {"storm_mm": 80}
-    ids = [d["id"] for d in ff.domains()]
-    for i in ids:
+    ids = [d["id"] for d in ff.domains() if d["region"] == "dar_es_salaam"]
+    for i in [*ids, "pemba"]:
         r = {"tile": i, "status": "ok", "flooded_km2": {">=0.3m": 1.0}, "buildings": {">=0.3m": 2},
              "runoff_mm": 9, "runtime_s": 5, "timeline": [],
              "hotspots": [{"name": i, "max_depth_m": 0.4, "peak_time_utc": "x"}]}
         (tmp_path / f"tile_{i}.json").write_text(json.dumps(r))
         (tmp_path / f"tile_{i}.geojson").write_text(json.dumps({"features": [{"id": i}]}))
-    s = ff.merge_storm(rain, tmp_path, tmp_path / "out")["scenarios"][0]
+    s = ff.merge_storm(rain, tmp_path, tmp_path / "out", "dar_es_salaam")["scenarios"][0]
     assert s["flooded_km2"] == {">=0.3m": len(ids)} and s["buildings"] == {">=0.3m": 2 * len(ids)}
     (tmp_path / f"tile_{ids[0]}.json").unlink()
     with pytest.raises(RuntimeError, match=ids[0]):
-        ff.merge_storm(rain, tmp_path, tmp_path / "out")
+        ff.merge_storm(rain, tmp_path, tmp_path / "out", "dar_es_salaam")
+    # an island does not wait for the mainland, and lies in a folder of its own
+    s = ff.merge_storm(rain, tmp_path, tmp_path / "out", "pemba")["scenarios"][0]
+    assert s["buildings"] == {">=0.3m": 2} and (tmp_path / "out/pemba/model.json").exists()
+    with pytest.raises(RuntimeError, match="unguja"):
+        ff.merge_storm(rain, tmp_path, tmp_path / "out", "unguja")
+
+
+def test_an_island_is_one_domain_without_its_porous_ground():
+    from shapely.geometry import Point
+
+    doms = {d["id"]: d for d in ff.domains()}
+    u = doms["unguja"]
+    assert u["region"] == "unguja" and u["shape"].contains(Point(39.24, -6.15))
+    chwaka = Point(39.43, -6.20)  # coral rock
+    assert not u["shape"].contains(chwaka) and u["sinks"].contains(chwaka)
+    assert not doms["pemba"]["sinks"] and doms["city"]["sinks"] is None
+
+
+def test_every_region_decides_and_runs_on_its_own_rain(tmp_path, capsys):
+    rain = {"times": ["2026-01-01T01:00", "2026-01-01T02:00"],
+            "points": [{"lat": -6.8, "lon": 39.2, "region": "dar_es_salaam"},
+                       {"lat": -6.1, "lon": 39.3, "region": "unguja"},
+                       {"lat": -5.2, "lon": 39.8, "region": "pemba"}],
+            "hourly": {"m": [[1, 1], [2, 2], [20, 20]]}, "before_mm": {"m": [5, 6, 60]}}
+    pemba = ff.of_region(rain, "pemba")
+    assert pemba["hourly"] == {"m": [[20, 20]]} and pemba["before_mm"] == {"m": [60]}
+    regions = {r: ff.decide(ff.of_region(rain, r), 10) for r in ("dar_es_salaam", "unguja", "pemba")}
+    rain["decision"] = {"run_model": True, "regions": regions}
+    (tmp_path / "rain.json").write_text(json.dumps(rain))
+    ff.main(["tiles", "--rain", str(tmp_path / "rain.json")])
+    assert json.loads(capsys.readouterr().out) == ["pemba"]
+    ff.main(["merge", "--rain", str(tmp_path / "rain.json"), "--out", str(tmp_path / "out")])
+    quiet = json.loads((tmp_path / "out/summary.json").read_text())
+    island = json.loads((tmp_path / "out/pemba/summary.json").read_text())
+    assert not quiet["decision"]["run_model"] and island["decision"]["run_model"]
+    assert quiet["rain"]["region"]["m"]["max"] == [1, 1] and island["rain"]["region"]["m"]["max"] == [20, 20]
+
+
+def test_replays_use_each_region_own_satellite_rain():
+    pts = [{"lat": -6.8, "lon": 39.2, "region": "dar_es_salaam"},
+           {"lat": -5.2, "lon": 39.8, "region": "pemba"}]
+    got = ff.fetch_rain(pts, 1, 1, event="2024-05-04")
+    assert list(got["hourly"]) == ["cmorph"] and [len(v) for v in got["hourly"]["cmorph"]] == [48, 48]

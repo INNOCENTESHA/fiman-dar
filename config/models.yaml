@@ -4,19 +4,14 @@
 # over the terrain. Here it is used "rain on grid": the storm falls on every cell, so street
 # flooding and the small urban rivers (Msimbazi, Mzinga, Kizinga, Mbezi...) both appear.
 lisflood:
-  source_url: https://zenodo.org/records/13121102/files/LISFLOOD-FP-v8.2.zip?download=1
-  source_md5: a0a607cf68078b56a9c50c7013cafa95
-  # Dar es Salaam city and its river valleys, [west, south, east, north]. The Ruvu floodplain
-  # needs river inflow from Wflow and gets its own domain later.
-  domain: [39.05, -7.00, 39.45, -6.60]
+  # Where: whole river basins, config/flood_domains.geojson.
   crs: EPSG:32737
-  resolution_m: 60
   sea_level_m: 0.5           # cells at or below this are sea: water leaves through them
+  small_hollow_km2: 0.1      # closed hollows up to this size are errors of the 30 m terrain: filled
   storm_hours: 24
-  run_hours: 30              # storm plus 6 hours of draining
+  run_hours: 42              # the storm, then time for the water to come down the longer rivers
   peak_hour: 12              # storm centred in the day
   peak_width_h: 3.0          # spread of the bell-shaped storm (most rain within +/- 6 h)
-  infiltration_mm_h: 3.0     # soil soaking, applied while water stands on a cell
   min_depth_m: 0.15          # shallower water is not mapped as flooding
   depth_classes_m: [0.15, 0.3, 0.5, 1.0, 2.0]
   map_min_depth_m: 0.3       # map polygons start here (keeps files small); counts use all classes
@@ -31,17 +26,18 @@ lisflood:
 
 # Rain-driven flood forecast for the whole region (src/fiman/models/forecast_flood.py):
 # observed-so-far plus forecast hourly rain from Open-Meteo, rained onto the terrain with
-# LISFLOOD-FP every 6 hours. The region (config/aoi bbox) is cut into overlapping tiles that
-# run in parallel; terrain, friction, infiltration and depth classes come from `lisflood`.
+# LISFLOOD-FP every 3 hours. It is cut into whole river basins (config/flood_domains.geojson) that run
+# in parallel; terrain, friction and depth classes come from `lisflood`.
 flood_forecast:
-  tiles: [3, 3]              # columns, rows
-  overlap_deg: 0.02          # about 2 km of extra terrain around each tile, dropped from results
-  resolution_m: 60
+  resolution_m: 60           # of the map frames; each domain has its own model resolution
   rain_step_deg: 0.1         # rain sampled every ~11 km (the weather models are 9-25 km)
   past_days: 2               # rain that has already fallen (wet ground, rivers already up)
   forecast_days: 3
-  save_hours: 6              # depth snapshots for the dashboard timeline
-  trigger_mm: 20             # run only if some place gets at least this much in 24 hours
+  save_hours: 2              # depth and speed are saved this often: map frames and dashboard timeline
+  frames_from_hour: 24       # the first day only wets the ground, so the map does not show it
+  trigger_mm: 10             # run only if some place gets at least this much in 24 hours
+  # Past floods to replay on the map : the days around each date.
+  events: {apr: "2024-04-23", hid: "2024-05-04"}
 
 # Wflow (Deltares, MIT licence): daily rain -> soil -> river flow, for the whole Ruvu basin
 # (Uluguru mountains to Bagamoyo) and the Dar es Salaam rivers. Built from open data only.

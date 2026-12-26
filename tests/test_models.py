@@ -10,11 +10,6 @@ def test_hyetograph_sums_and_peaks():
     assert max(r) == r[11] or max(r) == r[12]
 
 
-def test_rain_file_format():
-    txt = lf.rain_file([1.0, 2.0], 5).splitlines()
-    assert txt[1] == "4 hours" and txt[2] == "1.0000 0" and txt[-1] == "0.0000 5"
-
-
 def test_par_and_bci():
     par = lf.par_file("rain_50mm", 108000, 8.3e-7)
     assert "acceleration" in par and "rainfall rain_50mm.rain" in par and "sim_time 108000" in par
@@ -33,12 +28,6 @@ def test_manning_grid():
     wc = np.array([[50, 10], [99, 80]])
     n = lf.manning_grid(wc, {"default": 0.06, "classes": {50: 0.035, 10: 0.1, 80: 0.03}})
     assert n.tolist() == [[np.float32(0.035), np.float32(0.1)], [np.float32(0.06), np.float32(0.03)]]
-
-
-def test_rain_file_short_run_stays_increasing():
-    lines = lf.rain_file([1.0] * 24, 2).splitlines()[2:]
-    times = [float(x.split()[1]) for x in lines]
-    assert times == sorted(times) and len(set(times)) == len(times) and times[-1] == 2
 
 
 def test_wflow_helpers():
@@ -115,3 +104,67 @@ def test_merge_combines_scenarios(tmp_path):
     out = lf.merge(tmp_path)
     assert [s["rain_24h_mm"] for s in out["scenarios"]] == [50, 120]
     assert (tmp_path / "model.json").exists()
+
+
+def test_rivers_are_opened_through_false_dams():
+    pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    y, x = np.mgrid[0:21, 0:40]
+    dem = ((40 - x) / 10 + 5 + abs(y - 10) * 0.5).astype("float32")  # a valley that falls to the east
+    dem[:, 20] += 4  # a bridge and its embankment
+    dem[:, 0] = 9000  # the wall around a basin
+    sea = np.zeros(dem.shape, dtype=bool)
+    sea[:, -1] = True
+    river = np.zeros(dem.shape, dtype=bool)
+    river[10, 1:] = True
+    out = lf.open_rivers(dem, sea, river)
+    assert (np.diff(out[10, :-1]) <= 0).all()
+    assert (out[~river] == dem[~river]).all()
+    assert out[10, 20] == dem[10, 19]
+
+
+def test_diagonal_rivers_are_open_through_the_sides_of_cells():
+    pyflwdir = pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    y, x = np.mgrid[0:30, 0:30]
+    dem = (20 - (x + y) / 10 + abs(x - y) * 1.0).astype("float32")  # a valley that falls to the south-east
+    dem[(x + y > 28) & (x + y < 32)] += 5  # an embankment across it
+    dem[0, :] = dem[:, 0] = 9000
+    sea = (x + y) > 54
+    river = (x == y) & (x > 0)
+    out = lf.open_rivers(dem, sea, river)
+    ground = np.where(sea, -9999, out).astype("float32")
+    pond = pyflwdir.dem.fill_depressions(ground, nodata=-9999.0, outlets="edge", connectivity=4)[0] - ground
+    assert pond[river & ~sea].max() < 0.01
+
+
+def test_river_cells_cover_every_flood_domain():
+    pytest.importorskip("rasterio")
+    from pyproj import Transformer
+    from rasterio.transform import from_origin
+
+    from fiman.models import forecast_flood as ff
+
+    to = Transformer.from_crs("EPSG:4326", "EPSG:32737", always_xy=True).transform
+    for d in ff.domains():
+        w, s, e, n = d["box"]
+        (x0, y0), (x1, y1) = to(w, s), to(e, n)
+        shape = (int((y1 - y0) / 200), int((x1 - x0) / 200))
+        assert ff.river_cells(shape, from_origin(x0, y1, 200, 200), "EPSG:32737").sum() > 20, d["id"]
+
+
+def test_small_hollows_are_filled_and_large_ones_kept():
+    pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    dem = np.add.outer(np.zeros(40), np.arange(40, 0, -1) / 10 + 5).astype("float32")  # falls to the east
+    sea = np.zeros(dem.shape, dtype=bool)
+    sea[:, -1] = True
+    dem[5, 5] -= 3
+    dem[20:30, 10:20] -= 3
+    out = lf.level_hollows(dem, sea, 9)
+    assert out[5, 5] == pytest.approx(dem[5, 6], abs=0.11)
+    changed = out != dem
+    assert changed.sum() == 1

@@ -12,7 +12,8 @@ not shape them; the page gets totals, never single homes.
 Writes web/prone/prone.png and prone-large.png (one colour per class; the second is the Ruvu, on a coarser
 grid), prone.json (their corners, and the survey totals) and the outlines and
 rivers of basins that have no flood-flow estimate (basins.geojson, basin-rivers.geojson), and the area of all
-basins together (region.geojson), which the page cuts satellite rain to. Needs the output of
+basins together (region.geojson), which the page cuts satellite rain to. Also
+writes the flood model's domains, config/flood_domains.geojson. Needs the output of
 `python -m fiman.catchments.build`.
 """
 
@@ -174,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     for name, data in (("basins", outlines), ("basin-rivers", rivers),
                        ("region", basins.shown(ground, known, outlines["features"]))):
         (args.out_dir / f"{name}.geojson").write_text(json.dumps(data) + "\n", encoding="utf-8")
+    (config.CONFIG_DIR / "flood_domains.geojson").write_text(
+        json.dumps(basins.domains(ground, cfg)) + "\n", encoding="utf-8")
     print(json.dumps(build(ground, args.history, args.survey, args.out_dir)))
     return 0
 

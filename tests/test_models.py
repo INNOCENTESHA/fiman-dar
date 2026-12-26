@@ -106,6 +106,39 @@ def test_merge_combines_scenarios(tmp_path):
     assert (tmp_path / "model.json").exists()
 
 
+def test_rivers_are_opened_through_false_dams():
+    pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    y, x = np.mgrid[0:21, 0:40]
+    dem = ((40 - x) / 10 + 5 + abs(y - 10) * 0.5).astype("float32")  # a valley that falls to the east
+    dem[:, 20] += 4  # a bridge and its embankment
+    dem[:, 0] = 9000  # the wall around a basin
+    sea = np.zeros(dem.shape, dtype=bool)
+    sea[:, -1] = True
+    river = np.zeros(dem.shape, dtype=bool)
+    river[10, 1:] = True
+    out = lf.open_rivers(dem, sea, river)
+    assert (np.diff(out[10, :-1]) <= 0).all()
+    assert (out[~river] == dem[~river]).all()
+    assert out[10, 20] == dem[10, 19]
+
+
+def test_river_cells_cover_every_flood_domain():
+    pytest.importorskip("rasterio")
+    from pyproj import Transformer
+    from rasterio.transform import from_origin
+
+    from fiman.models import forecast_flood as ff
+
+    to = Transformer.from_crs("EPSG:4326", "EPSG:32737", always_xy=True).transform
+    for d in ff.domains():
+        w, s, e, n = d["box"]
+        (x0, y0), (x1, y1) = to(w, s), to(e, n)
+        shape = (int((y1 - y0) / 200), int((x1 - x0) / 200))
+        assert ff.river_cells(shape, from_origin(x0, y1, 200, 200), "EPSG:32737").sum() > 20, d["id"]
+
+
 def test_small_hollows_are_filled_and_large_ones_kept():
     pytest.importorskip("pyflwdir")
     from fiman.models import lisflood as lf

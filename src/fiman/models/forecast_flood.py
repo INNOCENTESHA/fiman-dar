@@ -258,6 +258,20 @@ def ground_cn(area, box: list[float]) -> dict[float, float]:
     return out
 
 
+def river_cells(shape: tuple[int, int], affine, crs: str) -> np.ndarray:
+    """Cells that the mapped rivers cross (OpenStreetMap: the ten city rivers and the other basins)."""
+    from pyproj import Transformer
+    from rasterio.features import rasterize
+    from shapely import geometry
+    from shapely.ops import transform
+
+    to_crs = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
+    files = (config.CONFIG_DIR / "flood_rivers.geojson", config.REPO_ROOT / "web/prone/basin-rivers.geojson")
+    lines = [transform(to_crs, geometry.shape(f["geometry"])) for p in files
+             for f in json.loads(p.read_text(encoding="utf-8"))["features"]]
+    return rasterize(lines, out_shape=shape, transform=affine, all_touched=True, dtype="uint8").astype(bool)
+
+
 def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_minutes: float) -> dict:
     from pyproj import Transformer
     from rasterio.features import geometry_mask
@@ -280,6 +294,7 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
                                 invert=True)
     dem = np.where(np.isfinite(dem), dem, 0.0).astype("float32")
     dem = np.where(keep | sea, dem, WALL_M).astype("float32")
+    dem = lf.open_rivers(dem, sea, river_cells(dem.shape, affine, crs) & keep)
     dem = lf.level_hollows(dem, sea, lc["small_hollow_km2"] * 1e6 / res**2)
     n = lf.manning_grid(wc, lc["manning"]) if wc is not None else np.full(dem.shape, lc["manning"]["default"])
     xll, yll = affine.c, affine.f - rows * res

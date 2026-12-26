@@ -36,6 +36,27 @@ def par_file(name: str, run_s: int, infiltration_m_s: float) -> str:
         "acceleration", "elevoff", "depthoff", ""])
 
 
+def open_rivers(dem: np.ndarray, sea: np.ndarray, river: np.ndarray) -> np.ndarray:
+    """Terrain in which the mapped rivers (`river`: cells they cross) run downhill all the way.
+
+    In a 30 m surface model, bridges, trees and embankments stand across the rivers like dams, and the model
+    piled up metres of water behind them. Along each river, a cell higher than the one before it is lowered to
+    the same level. Nothing outside the river cells changes."""
+    import pyflwdir
+
+    r = river & ~sea
+    burned = np.where(sea, -9999.0, np.where(r, dem - 20.0, dem)).astype("float32")
+    flow = pyflwdir.from_dem(burned, nodata=-9999.0, latlon=False, outlets="edge")
+    out, on, down = dem.copy(), r.ravel(), flow.idxs_ds
+    z = out.ravel()  # a view: writes go to `out`
+    order = flow.idxs_seq[::-1]  # from the springs to the mouths
+    for i in order[on[order]]:
+        j = down[i]
+        if on[j] and z[i] < z[j]:
+            z[j] = z[i]
+    return out
+
+
 def level_hollows(dem: np.ndarray, sea: np.ndarray, max_cells: float) -> np.ndarray:
     """Terrain with its small closed hollows filled to the level where they spill.
 

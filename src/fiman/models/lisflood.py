@@ -41,7 +41,8 @@ def open_rivers(dem: np.ndarray, sea: np.ndarray, river: np.ndarray) -> np.ndarr
 
     In a 30 m surface model, bridges, trees and embankments stand across the rivers like dams, and the model
     piled up metres of water behind them. Along each river, a cell higher than the one before it is lowered to
-    the same level. Nothing outside the river cells changes."""
+    the same level. The flood model moves water only through the four sides of a cell, so where a river steps
+    diagonally, the lower of the two cells beside the step is opened too. Nothing else changes."""
     import pyflwdir
 
     r = river & ~sea
@@ -50,10 +51,17 @@ def open_rivers(dem: np.ndarray, sea: np.ndarray, river: np.ndarray) -> np.ndarr
     out, on, down = dem.copy(), r.ravel(), flow.idxs_ds
     z = out.ravel()  # a view: writes go to `out`
     order = flow.idxs_seq[::-1]  # from the springs to the mouths
+    cols = dem.shape[1]
     for i in order[on[order]]:
         j = down[i]
-        if on[j] and z[i] < z[j]:
-            z[j] = z[i]
+        if not on[j] and not sea.flat[j]:
+            continue
+        if on[j]:
+            z[j] = min(z[j], z[i])
+        a, b = i // cols * cols + j % cols, j // cols * cols + i % cols  # the corner cells of a diagonal step
+        if a not in (i, j) and not (sea.flat[a] or sea.flat[b]):
+            k = a if z[a] <= z[b] else b
+            z[k] = min(z[k], z[i])
     return out
 
 
@@ -67,8 +75,9 @@ def level_hollows(dem: np.ndarray, sea: np.ndarray, max_cells: float) -> np.ndar
     from scipy import ndimage
 
     ground = np.where(sea, -9999.0, dem).astype("float32")
-    filled, _ = pyflwdir.dem.fill_depressions(ground, nodata=-9999.0, outlets="edge")
-    label, n = ndimage.label((filled > ground) & ~sea, structure=np.ones((3, 3)))
+    filled, _ = pyflwdir.dem.fill_depressions(ground, nodata=-9999.0, outlets="edge",
+                                               connectivity=4)  # water leaves a cell through its sides only
+    label, n = ndimage.label((filled > ground) & ~sea)
     size = np.bincount(label.ravel(), minlength=n + 1)
     small = (size <= max_cells) & (np.arange(n + 1) > 0)
     return np.where(small[label], filled, dem).astype("float32")

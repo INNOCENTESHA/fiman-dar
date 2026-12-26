@@ -124,6 +124,22 @@ def test_rivers_are_opened_through_false_dams():
     assert out[10, 20] == dem[10, 19]
 
 
+def test_diagonal_rivers_are_open_through_the_sides_of_cells():
+    pyflwdir = pytest.importorskip("pyflwdir")
+    from fiman.models import lisflood as lf
+
+    y, x = np.mgrid[0:30, 0:30]
+    dem = (20 - (x + y) / 10 + abs(x - y) * 1.0).astype("float32")  # a valley that falls to the south-east
+    dem[(x + y > 28) & (x + y < 32)] += 5  # an embankment across it
+    dem[0, :] = dem[:, 0] = 9000
+    sea = (x + y) > 54
+    river = (x == y) & (x > 0)
+    out = lf.open_rivers(dem, sea, river)
+    ground = np.where(sea, -9999, out).astype("float32")
+    pond = pyflwdir.dem.fill_depressions(ground, nodata=-9999.0, outlets="edge", connectivity=4)[0] - ground
+    assert pond[river & ~sea].max() < 0.01
+
+
 def test_river_cells_cover_every_flood_domain():
     pytest.importorskip("rasterio")
     from pyproj import Transformer

@@ -9,7 +9,7 @@ on:
     - cron: "40 */3 * * *"
   push:
     branches: [main]
-    paths: ["src/fiman/models/forecast_flood.py", "src/fiman/models/frames.py", ".github/workflows/flood-forecast.yml"]
+    paths: ["src/fiman/models/forecast_flood.py", "src/fiman/models/frames.py", "src/fiman/models/lisflood.py", ".github/workflows/flood-forecast.yml"]
   workflow_dispatch:
     inputs:
       force:

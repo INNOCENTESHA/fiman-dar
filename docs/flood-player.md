@@ -14,6 +14,11 @@ floods themselves. The run is repeated every 3 hours
 when some place gets 10 mm or more in 24 hours. Depth and speed are saved every 2 hours and packed into one small
 picture per step (`src/fiman/models/frames.py`), which `web/flood.js` unpacks and draws.
 
+The terrain is a 30 m satellite surface model, in which bridges, trees and embankments stand across the rivers like dams.
+Without a correction the model held up to 7 m of water behind them. So the mapped rivers (OpenStreetMap) are first
+opened: along each river, a cell higher than the one upstream is lowered to its level. Closed hollows up to 0.1 km² are
+filled, because most are errors of the terrain. Everything else stays as it is.
+
 | On the map | What it is |
 |---|---|
 | Extent | cells with 0.15 m of water or more, at the time shown |
@@ -36,6 +41,13 @@ picture per step (`src/fiman/models/frames.py`), which `web/flood.js` unpacks an
 
 April 2024 and Cyclone Hidaya use the same model with NOAA CMORPH satellite rain. To run one again, start the "Flood forecast"
 workflow by hand with the event `apr` or `hid`. The dates are in `config/models.yaml`.
+
+## How well it fits
+
+The April 2024 replay was compared with about 34,600 household interviews near the Msimbazi (2017 to 2018, [Climate Risk
+Database](https://crd.resilienceacademy.ac.tz/), CC BY 4.0), which asked whether the home had ever flooded. The modelled water, 0.3 m or deeper, reaches 35% of the homes
+that had flooded and 2% of those that never had. The interviews cover all earlier floods, not this one, so the first figure
+cannot reach 100%. Where the map shows water is therefore more certain than where it shows none.
 
 ## Limits
 

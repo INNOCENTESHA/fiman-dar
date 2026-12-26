@@ -378,7 +378,7 @@
     function setLayer(key, show) {
       on[key] = show;
       if (map) { if (show) groups[key].addTo(map); else groups[key].remove(); }
-      if (key === "depth" && player) { player.setVisible(show); renderFloodTime(); }
+      if (key === "depth" && player) { player.setVisible(show); renderFloodTime(); restyle(); }
       if (show && key === "catch" && catchLayer) catchLayer.bringToBack();
       if (show && load[key]) load[key]().catch(console.error);
       renderLegend();
@@ -494,8 +494,7 @@
             `<td>${r.last_24h_mm.toFixed(1)}</td><td>${flowText(r.now_m3s)}</td><td>${flowText(r.peak_m3s)}</td></tr>`;
         }).join("") + "</tbody>";
       $("liveTable").querySelectorAll("tbody tr").forEach((tr) => { tr.onclick = () => choose(tr.dataset.id); });
-      if (catchLayer) catchLayer.setStyle(catchStyle);
-      if (riverLayer) riverLayer.setStyle(riverStyle);
+      restyle();
       drawUnits();
       drawRain();
     }
@@ -609,15 +608,18 @@
       refreshLive();
       openFlood();
     }
+    // Where flood water is drawn, the alert colour stays on the outline only, so that the depths can be read.
+    const water = () => !!player && on.depth;
+    const restyle = () => { if (catchLayer) catchLayer.setStyle(catchStyle); if (riverLayer) riverLayer.setStyle(riverStyle); };
     const catchStyle = (f) => {
       const id = f.properties.id, r = live && live.catchments.find((c) => c.id === id), lv = (r && r.level) || "none";
-      return { color: levelColour[lv], weight: id === shown ? 3.5 : 1.5, fillColor: levelColour[lv], fillOpacity: lv === "none" ? 0.08 : 0.4 };
+      return { color: levelColour[lv], weight: id === shown ? 3.5 : 1.5, fillColor: levelColour[lv], fillOpacity: water() ? 0.05 : lv === "none" ? 0.08 : 0.4 };
     };
     // OpenStreetMap rivers and streams, the ones the model follows, in the colour of their catchment.
     const riverStyle = (f) => {
       const r = live && live.catchments.find((c) => c.id === f.properties.catchment), lv = (r && r.level) || "none";
-      return { color: lv === "none" ? RIVER_COLOUR : levelColour[lv], opacity: 0.9,
-        weight: ((f.properties.class === "stream" ? 1.3 : 2.6) + (lv === "none" ? 0 : 1.5)) * (map.getZoom() < 11 ? 0.55 : 1) };
+      return { color: lv === "none" || water() ? RIVER_COLOUR : levelColour[lv], opacity: 0.9,
+        weight: ((f.properties.class === "stream" ? 1.3 : 2.6) + (lv === "none" || water() ? 0 : 1.5)) * (map.getZoom() < 11 ? 0.55 : 1) };
     };
     async function refreshLive() {
       if (!cats) return;
@@ -708,7 +710,7 @@
     // ---------- Flood water over time (flood.js): the current run, or the replay of a past flood.
     async function openFlood() {
       const run = ++floodRun, key = Object.keys(EVENTS).find((k) => EVENTS[k] === past);
-      if (player) { player.remove(); player = null; }
+      if (player) { player.remove(); player = null; restyle(); }
       if (maxLayer) { groups.depth.removeLayer(maxLayer); maxLayer = null; }
       renderFlood(); renderLegend();
       if (!map || (past && !key) || (!past && !fcast)) return;
@@ -718,7 +720,7 @@
         if (run !== floodRun) return;
         if (sum.frames && sum.frames.hours.length) {
           player = new FimanFlood.Player(map, base, sum, renderFloodTime);
-          player.setVisible(on.depth);
+          player.setVisible(on.depth); restyle();
           $("floodTime").min = player.hours[0]; $("floodTime").max = player.hours[player.hours.length - 1];
           renderFlood();
           if (past) { await player.show(player.hours[0]); if (!player.still && on.depth) player.play(true); } else await goNow();

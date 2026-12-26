@@ -30,6 +30,8 @@ rain_points:
   - {name: Chwaka,         lon: 39.43, lat: -6.16}
   - {name: Makunduchi,     lon: 39.55, lat: -6.42}
 catchments:
+  bbox: [39.10, -6.52, 39.65, -5.68]
+  snap_m: 150   # the outlets below are river cells of this same terrain
   # Named after the river where a report names it, otherwise after a place on it.
   catchments:
     - {id: mwera,         name: Mwera,                       lon: 39.2940, lat: -6.2365, name_checked: false}
@@ -45,6 +47,7 @@ catchments:
 basins:
   terrain_bbox: [39.10, -6.52, 39.65, -5.68]
   outline_min_km2: 15
+  draw_traced: true   # OpenStreetMap has few of the rivers here, so the map also draws those traced from the terrain
   names: []
   # The east and south of Unguja are coral rag, porous limestone without streams (Sikat 2011, after Halcrow 1994).
   # Terrain alone would draw rivers there that do not exist, so that ground counts as "not checked". The line follows

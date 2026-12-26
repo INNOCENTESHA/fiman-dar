@@ -1,6 +1,7 @@
 """Outline each catchment from open data and work out its flood response.
 
     python -m fiman.catchments.build        # writes web/data/catchments/
+    python -m fiman.catchments.build --region pemba        # writes web/data/pemba/catchments/
 
 Data (all open, read straight from public cloud buckets, no account): Copernicus GLO-30 terrain,
 ESA WorldCover 2021 land cover, iSDAsoil 30 m soil texture, and OpenStreetMap rivers and streams
@@ -27,7 +28,6 @@ WORLDCOVER = ("/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v20
               "ESA_WorldCover_10m_2021_v200_{0}_Map.tif")
 SOIL = "/vsicurl/https://isdasoil.s3.amazonaws.com/soil_data/texture_class/texture_class.tif"
 ZONES = 15
-OUT = config.CONFIG_DIR.parent / "web" / "data" / "catchments"
 
 
 def _ns(lat: int) -> str:
@@ -216,7 +216,8 @@ def describe(o: dict, mask, label, idx: int, g: dict, cfg: dict) -> dict:
     tcs, tc = m["tcs"], m["tc_h"]
     cover, group = g["cover"][mask], g["group"][mask]
     c = {
-        "id": o["id"], "name": o["name"], "name_checked": o.get("name_checked", True),
+        "id": o["id"], "name": o["name"], "name_sw": o.get("name_sw"),
+        "name_checked": o.get("name_checked", True),
         "part_of": o.get("part_of"),
         "outlet": [round(tr.f + (idx // dem.shape[1] + 0.5) * tr.e, 5),
                    round(tr.c + (idx % dem.shape[1] + 0.5) * tr.a, 5)],
@@ -321,9 +322,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p = argparse.ArgumentParser(prog="fiman.catchments.build", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--out-dir", default=str(OUT))
+    p.add_argument("--region", choices=config.REGIONS, default=config.MAINLAND)
+    p.add_argument("--out-dir")
     args = p.parse_args(argv)
-    cfg = config.load_yaml(config.CONFIG_DIR / "catchments.yaml")
+    cfg = config.region_settings("catchments", args.region)
     dem, tr, cover, soil = load(cfg["bbox"])
     print(f"grid {dem.shape}", file=sys.stderr)
     release = overture.latest_release()
@@ -353,13 +355,13 @@ def main(argv: list[str] | None = None) -> int:
         res["cut_by_map_edge"] = bool(edge)
         out.append(res)
         feats.append({"type": "Feature", "properties": {"id": res["id"], "name": res["name"],
-                      "part_of": res["part_of"]}, "geometry": outline(mask, tr)})
+                      "name_sw": res["name_sw"], "part_of": res["part_of"]}, "geometry": outline(mask, tr)})
         parts += [{"type": "Feature", "properties": {"catchment": res["id"], "unit": u["id"]},
                    "geometry": outline(label == u["id"], tr)} for u in res["units"]]
         print(f"{res['id']}: {res['area_km2']} km2, Tc {res['tc_h']} h {res['tc_range_h']}, CN {res['cn']}, "
               f"{len(res['units'])} sub-catchments, 25-yr peak {res['design_peaks_m3s']['25']}, "
               f"edge {edge}", file=sys.stderr)
-    d = Path(args.out_dir)
+    d = Path(args.out_dir or config.web_folder("catchments", args.region))
     d.mkdir(parents=True, exist_ok=True)
     (d / "catchments.json").write_text(json.dumps({
         "method": "SCS curve number by land/soil class, roofs and paving apart, and a Clark unit hydrograph "

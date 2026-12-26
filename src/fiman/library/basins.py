@@ -38,7 +38,7 @@ def window(box, tr, shape) -> tuple[slice, slice]:
 
 
 def whole(label: np.ndarray, tr, aoi: dict) -> np.ndarray:
-    """Numbers of the basins that reach the area of interest, are complete, and are not on Unguja."""
+    """Numbers of the basins that reach the area of interest, are complete, and are not in a left-out box."""
     keep = np.zeros(int(label.max()) + 1, dtype=bool)
     keep[np.unique(label[window(aoi["bbox"], tr, label.shape)])] = True
     for side in (label[0], label[-1], label[:, 0], label[:, -1]):
@@ -82,15 +82,46 @@ def heights(dem: np.ndarray, tr, mask: np.ndarray, lines, cfg: dict, n: int = 1)
     h = hand.compute(z, at, None, None, 0, cfg["stream_min_area_km2"], mapped, cfg["burn_streams_m"],
                      cfg["mapped_stream_min_area_km2"])
     land = h["basin"] & inside
-    return {"hand": np.where(land, h["hand"], np.nan).astype("float32"), "land": land, "transform": at}
+    out = {"hand": np.where(land, h["hand"], np.nan).astype("float32"), "land": land, "transform": at}
+    if cfg.get("draw_traced"):
+        out["traced"] = [f["geometry"] for f in h["flw"].streams(h["streams"] & inside)]
+    return out
 
 
-def build(aoi: dict | None = None, cfg: dict | None = None) -> dict:
+def traced_rivers(ground: dict, cfg: dict) -> list[dict]:
+    """The river courses that come from the terrain alone, for the map of a region where OpenStreetMap has
+    few rivers. What runs beside a mapped river, or in an area without streams, is left out."""
+    import shapely
+    from shapely.geometry import Polygon, mapping, shape
+
+    beside = 0.0015  # degrees, about 170 m
+    known = [v["geometry"].buffer(beside) for v in ground["ways"]]
+    area = shapely.union_all(known + [Polygon(ring) for ring in cfg.get("no_streams", [])])
+    lines = [shape(g).difference(area) for g in ground["fine"].get("traced", [])]
+    line = shapely.union_all([g.simplify(0.0002) for g in lines if g.length > 0.002])
+    if line.is_empty:
+        return []
+    return [{"type": "Feature", "geometry": mapping(shapely.set_precision(line, 0.00001)),
+             "properties": {"catchment": None, "class": "traced", "name": None}}]
+
+
+def without_streams(part: dict, areas: list) -> dict:
+    """No height above a river inside `areas` (rings of lon/lat): porous ground where rain sinks in, so that
+    the rivers a terrain model draws there do not exist."""
+    from rasterio.features import rasterize
+
+    if areas:
+        shapes = [{"type": "Polygon", "coordinates": [[*ring, ring[0]]]} for ring in areas]
+        dry = rasterize(shapes, out_shape=part["hand"].shape, transform=part["transform"]) > 0
+        part["hand"][dry] = np.nan
+    return part
+
+
+def build(region: str = config.MAINLAND) -> dict:
     """The basins, and height above the nearest river: `fine` for all but the largest, `coarse` for those."""
     import pyflwdir
 
-    cfg = cfg or config.load_yaml(config.CONFIG_DIR / "basins.yaml")
-    aoi = aoi or config.load_aoi("dar_es_salaam")
+    cfg, aoi = config.region_settings("basins", region), config.load_aoi(region)
     dem, tr = terrain(cfg["terrain_bbox"])
     ways = overture.waterways(cfg["terrain_bbox"], overture.latest_release())
     lines = [v["geometry"] for v in ways]
@@ -108,7 +139,8 @@ def build(aoi: dict | None = None, cfg: dict | None = None) -> dict:
     print(f"{len(ids)} whole basins, {size[ids].sum():.0f} km2", file=sys.stderr)
     big = ids[size[ids] >= cfg["coarse_from_km2"]]
     return {"label": label, "transform": tr, "ids": ids, "km2": size, "ways": ways,
-            "fine": heights(dem, tr, np.isin(label, np.setdiff1d(ids, big)), lines, cfg),
+            "fine": without_streams(heights(dem, tr, np.isin(label, np.setdiff1d(ids, big)), lines, cfg),
+                                    cfg.get("no_streams", [])),
             "coarse": heights(dem, tr, np.isin(label, big), lines, cfg, 3) if big.size else None}
 
 

@@ -13,6 +13,8 @@ rain_points:
   - {name: Mkoani,         lon: 39.65, lat: -5.36}
   - {name: Kengeja,        lon: 39.74, lat: -5.42}
 catchments:
+  bbox: [39.52, -5.52, 39.92, -4.82]
+  snap_m: 150
   # The rivers have no names in OpenStreetMap, so each is called after a place on it.
   catchments:
     - {id: konde,         name: Konde river,                 name_sw: "Mto wa Konde", lon: 39.7668, lat: -4.9293, name_checked: false}
@@ -31,4 +33,5 @@ catchments:
 basins:
   terrain_bbox: [39.52, -5.52, 39.92, -4.82]
   outline_min_km2: 15
+  draw_traced: true   # OpenStreetMap has few of the rivers here, so the map also draws those traced from the terrain
   names: []

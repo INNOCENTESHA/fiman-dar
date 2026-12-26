@@ -63,7 +63,7 @@
     details summary { cursor: pointer; }
     .muted { color: var(--text-secondary); font-size: 12px; }
     .scroll { overflow-x: auto; }
-    .scroll table { min-width: 560px; }
+    .wide .scroll table { min-width: 560px; }
     .banner { padding: 14px 18px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
     .banner b { display: block; font-size: 20px; margin-bottom: 2px; }
     .banner.none { background: #e6f4ea; color: #1e7b34; }
@@ -149,8 +149,8 @@
         caveat: "Mifereji na makalvati hayamo kwenye modeli, na modeli za hali ya hewa zina nafasi ya km 10 hadi 25. Tumia makadirio haya kama mwongozo. Tahadhari rasmi hutolewa na TMA.",
         caveatIsland: "Mifereji na makalvati hayamo kwenye modeli, na kina cha maji visiwani hakijalinganishwa na mafuriko halisi. Tumia makadirio haya kama mwongozo. Tahadhari rasmi hutolewa na TMA.",
         rainHead: "Mvua kwa saa (wastani wa eneo lote)", rainSub: "Siku 2 zilizopita na siku 3 zijazo, kwa kila modeli ya hali ya hewa (Open-Meteo). Mstari wa wima = sasa.",
-        areaHead: "Eneo lenye maji ya kina cha m 0.3 au zaidi", areaSub: "Kila saa 6, modeli ya LISFLOOD-FP (km²)",
-        bldHead: "Majengo yenye maji ya m 0.3 au zaidi", bldSub: "Kila saa 6 (majengo ya Overture Maps)",
+        areaHead: "Eneo lenye maji ya kina cha m 0.3 au zaidi", areaSub: "Kila saa 2, modeli ya LISFLOOD-FP (km²)",
+        bldHead: "Majengo yenye maji ya m 0.3 au zaidi", bldSub: "Kila saa 2 (majengo ya Overture Maps)",
         spotHead: "Maeneo hatari: kina cha juu kinachotarajiwa", spotSub: "Ndani ya m 250 kutoka kila eneo (m), na saa ya kilele",
         distHead: "Wilaya", distSub: "Majengo yenye maji ya m 0.3+ na m 1+ katika kipindi chote",
         gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
@@ -174,8 +174,8 @@
         caveat: "Drains and culverts are not in the model, and the weather models are 10 to 25 km apart. Use these estimates as guidance. Official warnings come from TMA.",
         caveatIsland: "Drains and culverts are not in the model, and no depth on the islands has been compared with a real flood. Use these estimates as guidance. Official warnings come from TMA.",
         rainHead: "Hourly rain (average over the region)", rainSub: "Last 2 days and next 3 days, per weather model (Open-Meteo). Vertical line = now.",
-        areaHead: "Area under 0.3 m of water or more", areaSub: "Every 6 hours, LISFLOOD-FP model (km²)",
-        bldHead: "Buildings in 0.3 m of water or more", bldSub: "Every 6 hours (Overture Maps buildings)",
+        areaHead: "Area under 0.3 m of water or more", areaSub: "Every 2 hours, LISFLOOD-FP model (km²)",
+        bldHead: "Buildings in 0.3 m of water or more", bldSub: "Every 2 hours (Overture Maps buildings)",
         spotHead: "Hotspots: highest expected depth", spotSub: "Within 250 m of each site (m), with time of peak",
         distHead: "Districts", distSub: "Buildings in 0.3 m+ and 1 m+ of water over the whole period",
         gaugeHead: "Rivers", gaugeSub: "Current flow and forecast peak (m³/s): GloFAS and our Wflow model",
@@ -306,7 +306,7 @@
     function renderCatchments() {
       const t = T[lang], isLive = CF && CF.event, box = $("event");
       if (isLive) {
-        const b = FimanLive.banner(CF.event, lang), head = document.createElement("b");
+        const b = FimanLive.banner(CF.event, lang, S), head = document.createElement("b");
         head.textContent = b.head;
         box.className = "banner " + b.tone;
         box.replaceChildren(head, ...b.lines.flatMap((x, i) => i ? [document.createElement("br"), x] : [x]));

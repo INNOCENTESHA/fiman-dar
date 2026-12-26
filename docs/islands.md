@@ -72,6 +72,9 @@ within 250 m of their name point; so does 39% of all built-up ground in and arou
 of 13 and 13%. That is better than chance, but 13 places are too few to be sure. No measured depth or outline of
 a flood on either island was found, so the depths themselves are unchecked.
 
+The largest modelled ponds on Unguja lie beside the coral rock, for example 1.7 km² near 39.32 E, 5.93 S in the replay of April
+2024. Rain may sink in there too, because the edge of the coral rock is approximate, so they are probably too large.
+
 ## What would help most
 
 - Dates and places of floods from the Zanzibar Disaster Management Commission, above all for Pemba.

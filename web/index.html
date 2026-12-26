@@ -500,7 +500,7 @@
       $("flowBox").hidden = !live;
       const box = $("event");
       if (!live) { box.className = "wait"; box.textContent = liveError ? all.unavailable : t.loading; return; }
-      const e = FimanLive.event(live.catchments, sat ? sat.over.map((c) => c.id) : []), b = FimanLive.banner(e, lang);
+      const e = FimanLive.event(live.catchments, sat ? sat.over.map((c) => c.id) : []), b = FimanLive.banner(e, lang, past ? player && player.summary : fcast);
       box.className = b.tone;
       box.innerHTML = `<b>${esc(b.head)}</b>${b.lines.map(esc).join("<br>")}`;
       const pick = live.catchments.find((r) => r.id === livePick) || e.places[0] ||
@@ -759,7 +759,7 @@
             fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) }).addTo(groups.depth);
         }
       } catch (err) { console.error("flood frames unavailable", err); }
-      renderFlood(); renderLegend();
+      renderFlood(); renderLegend(); renderLive();
     }
     const goNow = () => { player.playing = false; player.follow = !past; return player.show(player.hourOf(past || Date.now())); };
     setInterval(() => { if (player && player.follow && !document.hidden) goNow().catch(console.error); }, 60e3);

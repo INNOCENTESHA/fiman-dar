@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.forecast", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--aoi", default="dar_es_salaam")
-    p.add_argument("--zone", default="dar_region")
+    p.add_argument("--zone", help="alert zone; default: the one of the area, if it has one")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--bucket", default=os.environ.get("FIMAN_GCS_BUCKET"),
                    help="also upload to gs://BUCKET/forecast/AOI/latest.json")
@@ -113,9 +113,11 @@ def main(argv: list[str] | None = None) -> int:
 
     aoi = config.load_aoi(args.aoi)
     thresholds = config.load_yaml(config.CONFIG_DIR / "alerts" / "thresholds.yaml")
-    zone = thresholds["zones"][args.zone]
+    # The islands have no alert zone: their levels are not agreed with anyone yet, so only the rain is given.
+    args.zone = args.zone or aoi.get("alert_zone")
+    limits = thresholds["zones"][args.zone]["rainfall_24h_mm"] if args.zone else {}
     points = aoi["rain_points"]
-    result = assess(fetch(points, args.days), points, zone["rainfall_24h_mm"])
+    result = assess(fetch(points, args.days), points, limits)
     result.update(
         aoi=aoi["name"], zone=args.zone, source="Open-Meteo (GFS, ECMWF IFS, ICON)",
         generated_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),

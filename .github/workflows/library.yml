@@ -7,7 +7,7 @@ name: Inundation library
 on:
   push:
     branches: [main]
-    paths: ["src/fiman/library/**", "config/library.yaml", "config/aoi/dar_es_salaam.yaml",
+    paths: ["src/fiman/library/**", "config/library.yaml", "config/aoi/*.yaml",
             ".github/workflows/library.yml"]
   schedule:
     - cron: "15 1 * * *"
@@ -72,6 +72,57 @@ jobs:
         with:
           name: library
           path: web/data/library
+      - name: Refresh the public map
+        if: steps.build.outputs.kind != '' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=main
+  # The same for Unguja and Pemba, each with a cache of its own.
+  island:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [unguja, pemba]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code and settings fingerprint
+        id: hash
+        run: echo "v=${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/basins.yaml', format('config/aoi/{0}.yaml', matrix.region)) }}" >> "$GITHUB_OUTPUT"
+      - name: Complete library already built?
+        id: have
+        uses: actions/cache/restore@v4
+        with:
+          path: web/data/${{ matrix.region }}/library
+          key: island-library-${{ matrix.region }}-full-${{ steps.hash.outputs.v }}
+          restore-keys: island-library-${{ matrix.region }}-full-${{ steps.hash.outputs.v }}-
+          lookup-only: true
+      - uses: actions/setup-python@v5
+        if: steps.have.outputs.cache-matched-key == ''
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build
+        id: build
+        if: steps.have.outputs.cache-matched-key == ''
+        run: |
+          pip install -q -e ".[open-data]"
+          out=web/data/${{ matrix.region }}/library
+          python -m fiman.library --region ${{ matrix.region }} --out-dir $out | tee -a "$GITHUB_STEP_SUMMARY"
+          full=$(python -c "import json; print('full' if json.load(open('$out/library.json'))['impacts_source'] else 'partial')")
+          echo "kind=$full" >> "$GITHUB_OUTPUT"
+      - name: Save for the public map
+        if: steps.build.outputs.kind != ''
+        uses: actions/cache/save@v4
+        with:
+          path: web/data/${{ matrix.region }}/library
+          key: island-library-${{ matrix.region }}-${{ steps.build.outputs.kind }}-${{ steps.hash.outputs.v }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outputs.kind != ''
+        with:
+          name: library-${{ matrix.region }}
+          path: web/data/${{ matrix.region }}/library
       - name: Refresh the public map
         if: steps.build.outputs.kind != '' && github.ref == 'refs/heads/main'
         env:

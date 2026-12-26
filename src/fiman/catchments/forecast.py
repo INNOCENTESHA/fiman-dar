@@ -74,9 +74,10 @@ def _between(v: dict, wet: float) -> float:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.catchments.forecast", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--dir", default=str(config.CONFIG_DIR.parent / "web" / "data" / "catchments"))
+    p.add_argument("--region", choices=config.REGIONS, default=config.MAINLAND)
+    p.add_argument("--dir")
     args = p.parse_args(argv)
-    d = Path(args.dir)
+    d = Path(args.dir or config.web_folder("catchments", args.region))
     cs = json.loads((d / "catchments.json").read_text(encoding="utf-8"))["catchments"]
     # Neighbouring sub-catchments in the same cell of the weather models share one request.
     places = [rain_place(u) for c in cs for u in c["units"]]

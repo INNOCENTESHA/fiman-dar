@@ -51,5 +51,5 @@ def compute(dem: np.ndarray, affine, outlet_xy: tuple[float, float] | None, reso
     level = flw.dem_adjust(pyflwdir.dem.fill_depressions(z, nodata=nodata, outlets="edge")[0])
     drains = flw.accuflux(streams.astype("float32"), direction="down") > 0
     hand = np.where(basin & drains, np.maximum(flw.hand(streams, level), 0), np.nan).astype("float32")
-    return {"hand": hand, "basin": basin, "streams": streams, "area_km2": area,
+    return {"hand": hand, "basin": basin, "streams": streams, "area_km2": area, "flw": flw,
             "outlet_xy": (float(x), float(y))}

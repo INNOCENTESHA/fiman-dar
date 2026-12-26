@@ -1,0 +1,37 @@
+# Pemba: the whole island with its islets, up to the sea on every side. See config/aoi/unguja.yaml.
+name: pemba
+display_name: Pemba
+island: true
+bbox: [39.52, -5.52, 39.92, -4.82]   # [west, south, east, north]
+# No report found so far names the neighbourhoods of Pemba that flooded.
+hotspots: []
+rain_points:
+  - {name: Chake Chake,    lon: 39.77, lat: -5.25}
+  - {name: Wete,           lon: 39.73, lat: -5.06}
+  - {name: Konde,          lon: 39.75, lat: -4.94}
+  - {name: Micheweni,      lon: 39.84, lat: -4.97}
+  - {name: Mkoani,         lon: 39.65, lat: -5.36}
+  - {name: Kengeja,        lon: 39.74, lat: -5.42}
+catchments:
+  bbox: [39.52, -5.52, 39.92, -4.82]
+  snap_m: 150
+  # The rivers have no names in OpenStreetMap, so each is called after a place on it.
+  catchments:
+    - {id: konde,         name: Konde river,                 name_sw: "Mto wa Konde", lon: 39.7668, lat: -4.9293, name_checked: false}
+    - {id: wete,          name: Wete river,                  name_sw: "Mto wa Wete", lon: 39.7296, lat: -5.0701, name_checked: false}
+    - {id: piki,          name: Piki river,                  name_sw: "Mto wa Piki", lon: 39.7454, lat: -5.1488, name_checked: false}
+    - {id: finya,         name: Finya river,                 name_sw: "Mto wa Finya", lon: 39.8340, lat: -5.0457, name_checked: false}
+    - {id: ziwani,        name: Ziwani river,                name_sw: "Mto wa Ziwani", lon: 39.8201, lat: -5.1368, name_checked: false}
+    - {id: chake,         name: Chake Chake east river,      name_sw: "Mto wa Chake Chake mashariki", lon: 39.8307, lat: -5.2615, name_checked: false}
+    - {id: pujini,        name: Pujini river,                name_sw: "Mto wa Pujini", lon: 39.8293, lat: -5.2738, name_checked: false}
+    - {id: wambaa,        name: Wambaa river,                name_sw: "Mto wa Wambaa", lon: 39.7112, lat: -5.2840, name_checked: false}
+    - {id: mtambile,      name: Mtambile river,              name_sw: "Mto wa Mtambile", lon: 39.7838, lat: -5.3813, name_checked: false}
+    - {id: changaweni,    name: Changaweni river,            name_sw: "Mto wa Changaweni", lon: 39.6849, lat: -5.3424, name_checked: false}
+  local: {}
+  # The Zanzibar station's curve (see unguja.yaml): no published one was found for Pemba.
+  idf: {a: 52.16, n: 0.30, k: {5: 1.253, 10: 1.458, 30: 1.769, 50: 1.911, 100: 2.102}}
+basins:
+  terrain_bbox: [39.52, -5.52, 39.92, -4.82]
+  outline_min_km2: 15
+  draw_traced: true   # OpenStreetMap has few of the rivers here, so the map also draws those traced from the terrain
+  names: []

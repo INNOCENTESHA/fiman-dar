@@ -151,13 +151,14 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("folder", type=Path)
     for q in (a, b):
         q.add_argument("--out-dir", type=Path, required=True)
+    a.add_argument("--region", choices=config.REGIONS, default=config.MAINLAND)
     args = p.parse_args(argv)
     cfg = config.load_flood_config()
     if args.step == "merge":
         s = merge(args.folder, args.out_dir, cfg)
         print(f"{len(s['pictures'])} pictures, {len(s['seasons'])} seasons, km2 by class {s['km2']}")
         return 0
-    got = season_counts(args.season, config.load_aoi("dar_es_salaam"), cfg)
+    got = season_counts(args.season, config.load_aoi(args.region), cfg)
     if got is None:
         print(f"{args.season}: no usable pictures")
         return 0

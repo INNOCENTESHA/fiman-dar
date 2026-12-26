@@ -1,8 +1,12 @@
 # Where water keeps coming back: counts new water in every rainy-season Sentinel-1 picture since 2015.
-# One job per season, side by side. Runs when the method changes, by hand, and each July for the new season.
+# One job per region and season, side by side. Runs when the method changes, by hand, and each July for the new season.
 name: Flood history (satellite)
 on:
   workflow_dispatch:
+    inputs:
+      regions:
+        description: 'JSON list of regions, e.g. ["unguja"]; empty for all'
+        required: false
   schedule:
     - cron: "20 1 5 7 *"
   push:
@@ -19,6 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        region: ${{ fromJSON(inputs.regions || '["dar_es_salaam", "unguja", "pemba"]') }}
         season: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
     steps:
       - uses: actions/checkout@v4
@@ -27,16 +32,20 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[open-data]"
-      - run: python -m fiman.flood_mapping.history season ${{ matrix.season }} --out-dir out
+      - run: python -m fiman.flood_mapping.history season ${{ matrix.season }} --region ${{ matrix.region }} --out-dir out
       - uses: actions/upload-artifact@v4
         with:
-          name: season-${{ matrix.season }}
+          name: season-${{ matrix.region }}-${{ matrix.season }}
           path: out
           if-no-files-found: warn
           retention-days: 14
   merge:
     needs: season
     if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(inputs.regions || '["dar_es_salaam", "unguja", "pemba"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -48,10 +57,10 @@ jobs:
       - run: pip install -e ".[open-data]"
       - uses: actions/download-artifact@v4
         with:
-          pattern: season-*
+          pattern: season-${{ matrix.region }}-*
           path: seasons
       - run: python -m fiman.flood_mapping.history merge seasons --out-dir web/data/flood_history | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: flood-history
+          name: flood-history-${{ matrix.region }}
           path: web/data/flood_history

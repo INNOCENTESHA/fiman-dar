@@ -1,6 +1,7 @@
 """Build the stage-based inundation library and its impact tables.
 
     python -m fiman.library --out-dir web/data/library
+    python -m fiman.library --region pemba --out-dir web/data/pemba/library
 
 Steps (all in the cloud runner): height above the nearest river for every whole river basin
 (fiman.library.basins), one picture that holds the flood extents of all stages, then buildings, roads
@@ -213,6 +214,7 @@ def pictures(parts: list[dict], stages: list[float], out: Path) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fiman.library", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--region", choices=config.REGIONS, default=config.MAINLAND)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--skip-osm", action="store_true", help="only the flood extents, no impacts")
     args = p.parse_args(argv)
@@ -220,11 +222,11 @@ def main(argv: list[str] | None = None) -> int:
     from pyproj import Transformer
 
     cfg = config.load_yaml(config.CONFIG_DIR / "library.yaml")
-    aoi = config.load_aoi(cfg["aoi"])
+    aoi = config.load_aoi(args.region)
     stages = [float(v) for v in cfg["stages_m"]]
     to_grid = Transformer.from_crs("EPSG:4326", cfg["crs"], always_xy=True).transform
 
-    ground = basins.build()
+    ground = basins.build(args.region)
     parts = [ground[k] for k in ("fine", "coarse") if ground[k]]
     del ground
     out = Path(args.out_dir)
@@ -321,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps({"type": "FeatureCollection", "features": facilities}), encoding="utf-8")
     summary = {
         "aoi": aoi["name"],
-        "method": "HAND (height above nearest drainage) from Copernicus GLO-30 DEM, 30 m (Ruvu 90 m), D8 "
+        "method": "HAND (height above nearest drainage) from Copernicus GLO-30 DEM, 30 m, D8 "
                   "(pyflwdir), with OpenStreetMap rivers and streams burned in, on whole river basins",
         "basin_area_km2": round(basin_km2, 1),
         "area_name": aoi.get("display_name", aoi["name"]),

@@ -23,6 +23,26 @@ def load_aoi(name: str) -> dict[str, Any]:
     return load_yaml(CONFIG_DIR / "aoi" / f"{name}.yaml")
 
 
+MAINLAND = "dar_es_salaam"
+ISLANDS = ("unguja", "pemba")
+REGIONS = (MAINLAND, *ISLANDS)
+WEB = REPO_ROOT / "web"
+
+
+def region_settings(section: str, region: str = MAINLAND) -> dict[str, Any]:
+    """config/<section>.yaml, with what the region's own file (config/aoi) sets differently."""
+    return load_yaml(CONFIG_DIR / f"{section}.yaml") | load_aoi(region).get(section, {})
+
+
+def web_folder(kind: str, region: str = MAINLAND) -> Path:
+    """Where the page reads a region's files: `prone` and `rain` are kept in the repository, the rest is
+    made for each publication in `data`. Islands have a folder of their own inside."""
+    base = WEB if kind in ("prone", "rain") else WEB / "data"
+    if region == MAINLAND:
+        return base / kind
+    return base / kind / region if base == WEB else base / region / kind
+
+
 def load_flood_config() -> dict[str, Any]:
     return load_yaml(CONFIG_DIR / "flood_mapping.yaml")
 

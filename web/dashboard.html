@@ -30,6 +30,10 @@
     header h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
     header a, header button { font: inherit; font-size: 13px; color: var(--series-1); background: none; border: 1px solid var(--border);
                               border-radius: 6px; padding: 5px 10px; text-decoration: none; cursor: pointer; }
+    .areas { display: flex; order: 1; flex: 1 0 100%; max-width: 420px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    header .areas a { flex: 1; text-align: center; border: 0; border-radius: 0; padding: 8px 4px; font-weight: 600; }
+    header .areas a + a { border-left: 1px solid var(--border); }
+    header .areas a.on { background: #0b4fa8; color: #fff; }
     main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
     .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
@@ -75,8 +79,9 @@
 <body class="viz-root">
   <header>
     <h1 data-t="title"></h1>
-    <a href="index.html" data-t="toMap"></a>
+    <a id="toMap" href="index.html" data-t="toMap"></a>
     <button id="lang"></button>
+    <nav id="areas" class="areas"></nav>
   </header>
   <main>
     <section class="wide">
@@ -89,14 +94,14 @@
       <p class="sub" data-t="catSub"></p>
       <div class="scroll" id="catTable"></div>
     </section>
-    <section class="card wide">
+    <section class="card wide mainland">
       <h2 data-t="rainHead"></h2>
       <p class="sub" data-t="rainSub"></p>
       <div class="legend" id="rainLegend"></div>
       <div id="rainChart"></div>
       <details><summary data-t="table"></summary><div class="scroll" id="rainTable"></div></details>
     </section>
-    <section class="card wide">
+    <section class="card wide mainland">
       <h2 data-t="depthHead"></h2>
       <p class="sub" id="depthLine"></p>
       <div class="tiles" id="tiles"></div>
@@ -124,7 +129,7 @@
       <p class="sub" data-t="distSub"></p>
       <div class="scroll" id="distTable"></div>
     </section>
-    <section class="card wide">
+    <section class="card wide mainland">
       <h2 data-t="gaugeHead"></h2>
       <p class="sub" data-t="gaugeSub"></p>
       <div class="scroll" id="gaugeTable"></div>
@@ -134,20 +139,22 @@
   <div class="tip" id="tip"></div>
   <script src="live.js"></script>
   <script>
+    const { AREA, file } = FimanLive;
     const T = {
       sw: {
-        title: "Takwimu za mafuriko: Dar es Salaam", toMap: "Ramani", other: "English",
+        title: `Takwimu za mafuriko: ${AREA.name}`, toMap: "Ramani", other: "English",
         table: "Onyesha jedwali", depthHead: "Utabiri wa kina cha maji", rain24: "Mvua saa 24 (mm)", flowNow: "Sasa (m³/s)",
         quietDepth: (mm, t) => `Modeli ya kina haikuhitajika: mvua kubwa zaidi ya saa 24 ni mm ${mm}, chini ya mm ${t} zinazohitajika.`,
         ranDepth: "Modeli ya LISFLOOD-FP kwa eneo lote.", noLive: "Mvua ya sasa haipatikani. Itajaribu tena baada ya dakika chache.", loading: "Inapakia mvua ya sasa…",
         caveat: "Mifereji na makalvati hayamo kwenye modeli, na modeli za hali ya hewa zina nafasi ya km 10 hadi 25. Tumia makadirio haya kama mwongozo. Tahadhari rasmi hutolewa na TMA.",
+        caveatIsland: "Utabiri wa kina cha maji na wa mito mikuu bado haupo kwa visiwa. Tumia makadirio haya kama mwongozo. Tahadhari rasmi hutolewa na TMA.",
         rainHead: "Mvua kwa saa (wastani wa eneo lote)", rainSub: "Siku 2 zilizopita na siku 3 zijazo, kwa kila modeli ya hali ya hewa (Open-Meteo). Mstari wa wima = sasa.",
         areaHead: "Eneo lenye maji ya kina cha m 0.3 au zaidi", areaSub: "Kila saa 6, modeli ya LISFLOOD-FP (km²)",
         bldHead: "Majengo yenye maji ya m 0.3 au zaidi", bldSub: "Kila saa 6 (majengo ya Overture Maps)",
         spotHead: "Maeneo hatari: kina cha juu kinachotarajiwa", spotSub: "Ndani ya m 250 kutoka kila eneo (m), na saa ya kilele",
         distHead: "Wilaya", distSub: "Majengo yenye maji ya m 0.3+ na m 1+ katika kipindi chote",
         gaugeHead: "Mito", gaugeSub: "Mtiririko wa sasa na kilele cha utabiri (m³/s): GloFAS na modeli yetu ya Wflow",
-        catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: ni Mbezi pekee uliolinganishwa na vipimo vya mto.",
+        catHead: "Mabonde ya mito: kila bonde linavyoitikia mvua", catSub: "Unyevu wa udongo unatokana na mvua ya siku 5 zilizopita. Makadirio ya awali: " + (AREA.island ? "hakuna mto wa kisiwa hiki uliolinganishwa na vipimo." : "ni Mbezi pekee uliolinganishwa na vipimo vya mto."),
         cat: "Bonde", ground: "Udongo", lag: "Muda wa kilele baada ya mvua (saa)", cpeak: "Kilele cha utabiri (m³/s)", need: "Mvua ya saa 6 kufikia Tahadhari (mm)",
         grounds: { dry: "Mkavu", normal: "Wastani", wet: "Umelowa" }, alerts: { none: "Kawaida", watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
         tRain24: "Mvua kubwa zaidi ya saa 24", tPast: "iliyonyesha", tFc: "utabiri", tArea: "Eneo la maji m 0.3+",
@@ -160,18 +167,19 @@
         levels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Madogo", moderate: "Wastani", major: "Makubwa" },
       },
       en: {
-        title: "Flood statistics: Dar es Salaam", toMap: "Map", other: "Kiswahili",
+        title: `Flood statistics: ${AREA.name}`, toMap: "Map", other: "Kiswahili",
         table: "Show table", depthHead: "Flood depth forecast", rain24: "Rain 24 h (mm)", flowNow: "Now (m³/s)",
         quietDepth: (mm, t) => `The depth model was not needed: the wettest 24 hours is ${mm} mm, below the ${t} mm that starts it.`,
         ranDepth: "LISFLOOD-FP model over the whole region.", noLive: "Current rain is not available. Trying again in a few minutes.", loading: "Loading current rain…",
         caveat: "Drains and culverts are not in the model, and the weather models are 10 to 25 km apart. Use these estimates as guidance. Official warnings come from TMA.",
+        caveatIsland: "The islands have no water depth forecast and no main-river forecast yet. Use these estimates as guidance. Official warnings come from TMA.",
         rainHead: "Hourly rain (average over the region)", rainSub: "Last 2 days and next 3 days, per weather model (Open-Meteo). Vertical line = now.",
         areaHead: "Area under 0.3 m of water or more", areaSub: "Every 6 hours, LISFLOOD-FP model (km²)",
         bldHead: "Buildings in 0.3 m of water or more", bldSub: "Every 6 hours (Overture Maps buildings)",
         spotHead: "Hotspots: highest expected depth", spotSub: "Within 250 m of each site (m), with time of peak",
         distHead: "Districts", distSub: "Buildings in 0.3 m+ and 1 m+ of water over the whole period",
         gaugeHead: "Rivers", gaugeSub: "Current flow and forecast peak (m³/s): GloFAS and our Wflow model",
-        catHead: "Catchments: how each one responds to rain", catSub: "Soil wetness comes from the rain of the previous 5 days. First estimates: only the Mbezi has been compared with river readings.",
+        catHead: "Catchments: how each one responds to rain", catSub: "Soil wetness comes from the rain of the previous 5 days. First estimates: " + (AREA.island ? "no river on this island has been compared with readings." : "only the Mbezi has been compared with river readings."),
         cat: "Catchment", ground: "Soil", lag: "Lag from rain to peak (h)", cpeak: "Forecast peak (m³/s)", need: "6-hour rain to reach Watch (mm)",
         grounds: { dry: "Dry", normal: "Normal", wet: "Wet" }, alerts: { none: "Normal", watch: "Watch", warning: "Warning", evacuate: "Extreme" },
         tRain24: "Wettest 24 hours anywhere", tPast: "fallen", tFc: "forecast", tArea: "Area under 0.3 m+",
@@ -321,6 +329,11 @@
       [$("notice").children[0].textContent, $("notice").children[1].textContent] = FimanLive.notice(lang);
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
+      document.title = `FIMAN: ${t.title}`;
+      $("areas").innerHTML = FimanLive.areaSwitch("dashboard.html", lang);
+      $("toMap").href = FimanLive.areaLink("index.html", AREA.id);
+      $("caveat").textContent = AREA.island ? t.caveatIsland : t.caveat;
+      if (AREA.island) return; // the rest is made for the mainland only
       if (!S) { $("depthLine").textContent = t.noData; $("caveat").textContent = t.caveat; renderGauges(); return; }
       const d = S.decision || {}, ran = S.ran;
       const tile = (k, v) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`;
@@ -386,13 +399,14 @@
         }), [1, 2, 4, 5]);
     }
     $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; localStorage.setItem("fimanLang", lang); render(); };
+    document.querySelectorAll(".mainland").forEach((x) => { x.hidden = AREA.island; });
     render();
     let resizeTimer = null;
     addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
-    getJson("data/flood_forecast/summary.json").then((d) => { S = d; render(); }).catch(() => render());
-    getJson("data/gauges.json").then((d) => { G = d; render(); }).catch(() => {});
+    if (!AREA.island) getJson("data/flood_forecast/summary.json").then((d) => { S = d; render(); }).catch(() => render());
+    if (!AREA.island) getJson("data/gauges.json").then((d) => { G = d; render(); }).catch(() => {});
     // Scheduled forecast first, then the live one from current rain, refreshed every 10 minutes.
-    getJson("data/catchments/forecast.json").then((d) => { if (!CF) { CF = d; renderCatchments(); } }).catch(() => {});
+    getJson(file("data/catchments/forecast.json")).then((d) => { if (!CF) { CF = d; renderCatchments(); } }).catch(() => {});
     let lastLive = 0;
     // The satellite picture can show rain that the weather models miss; the map page counts it too.
     const seenBySatellite = () => FimanLive.satellite().then((s) =>
@@ -408,8 +422,8 @@
         .catch((err) => { console.error(err); liveFailed = true; renderCatchments(); });
     };
     setInterval(() => { if (C && !document.hidden && Date.now() - lastLive >= 600e3) goLive(); }, 20e3);
-    getJson("data/catchments/catchments.json").then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});
-    getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});
+    getJson(file("data/catchments/catchments.json")).then((d) => { C = d; renderCatchments(); goLive(); }).catch(() => {});
+    if (!AREA.island) getJson("data/wflow/wflow.json").then((d) => { W = d; render(); }).catch(() => {});
   </script>
 </body>
 </html>

@@ -1,7 +1,6 @@
 # Stage-based inundation library (NOAA OWP "HAND" method), like the NC FIMAN map libraries.
 # Each stage is a water level in metres above the nearest drainage channel. The terrain, the rivers and the
 # basins come from config/basins.yaml.
-aoi: dar_es_salaam
 crs: EPSG:32737                 # for road lengths
 stages_m: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 osm_tiles: 8                    # split OSM downloads into 8 x 8 tiles (Dar has over a million buildings)

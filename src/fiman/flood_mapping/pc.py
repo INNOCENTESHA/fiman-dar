@@ -175,10 +175,24 @@ def hotspot_status(mask, affine, crs: str, hotspots: list[dict], res: float,
     return out
 
 
+def island(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: dict) -> tuple[dict, list]:
+    """(summary, polygons) of a whole island. Older passes fill in what the newest one missed."""
+    from fiman.flood_mapping import wide
+
+    got = wide.run(event, baseline, aoi, cfg)
+    if not got["scene_times"]:
+        return {"status": "no_scenes", "flooded_area_km2": None, "alert_level": None}, []
+    return {
+        "status": "ok", "flooded_area_km2": got["flooded_area_km2"], "seen_area_km2": got["seen_area_km2"],
+        "area_km2": got["area_km2"], "event_scene_times": got["scene_times"], "alert_level": None,
+        "outputs": {"vector_geojson": "flood.geojson"},
+    }, got["features"]
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fiman.flood_mapping.pc", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--aoi", default="dar_es_salaam")
+    p.add_argument("--aoi", default=config.MAINLAND)
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--latest", action="store_true")
     g.add_argument("--event-start", type=config.parse_date)
@@ -204,21 +218,27 @@ def main(argv: list[str] | None = None) -> int:
     baseline = config.dry_season_baseline(event.start, tuple(cfg["baseline"]["dry_season_months"]))
 
     if args.print_latest_scene:
-        items = search(catalog(), cfg["planetary_computer"]["collection"], wide.region().bounds, event)
+        items = search(catalog(), cfg["planetary_computer"]["collection"],
+                       wide.region(aoi["name"] if aoi.get("island") else config.MAINLAND).bounds, event)
         print(items[-1].id if items else "none")
         return 0
 
     res = cfg["planetary_computer"]["resolution_m"]
-    result = run(event, baseline, aoi, cfg)
+    result, features = island(event, baseline, aoi, cfg) if aoi.get("island") else (
+        run(event, baseline, aoi, cfg), None)
     summary = {
         "aoi": aoi["name"], "source": "Sentinel-1 RTC via Microsoft Planetary Computer",
-        "region": "bounding box", "event_window": [str(event.start), str(event.end)],
+        "region": "whole island" if aoi.get("island") else "bounding box",
+        "event_window": [str(event.start), str(event.end)],
         "baseline_window": [str(baseline.start), str(baseline.end)], "status": result["status"],
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "exposed_population": None,
     }
     geojson = None
-    if result["status"] == "ok":
+    if aoi.get("island"):
+        summary.update(result)
+        geojson = {"type": "FeatureCollection", "features": features}
+    elif result["status"] == "ok":
         mask = result.pop("mask")
         affine, crs = result.pop("affine"), result.pop("crs")
         area_km2 = round(float(mask.sum()) * res * res / 1e6, 3)

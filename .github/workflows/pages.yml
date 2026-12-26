@@ -37,12 +37,17 @@ jobs:
         with:
           path: |
             web/data/forecast.json
+            web/data/*/forecast.json
             web/data/gauges.json
           key: forecasts-latest
           restore-keys: forecasts-
       - name: Refresh rainfall forecast
         continue-on-error: true
-        run: python -m fiman.forecast --out web/data/forecast.json > /dev/null
+        run: |
+          python -m fiman.forecast --out web/data/forecast.json > /dev/null
+          for island in unguja pemba; do
+            python -m fiman.forecast --aoi $island --out web/data/$island/forecast.json > /dev/null
+          done
       - name: River gauges
         continue-on-error: true
         run: python -m fiman.gauges --out web/data/gauges.json > /dev/null
@@ -51,6 +56,7 @@ jobs:
         with:
           path: |
             web/data/forecast.json
+            web/data/*/forecast.json
             web/data/gauges.json
           key: forecasts-${{ github.run_id }}-${{ github.run_attempt }}
       # Catchment outlines and response, rebuilt only when the method or its settings change.
@@ -63,9 +69,20 @@ jobs:
       - name: Outline catchments and work out their response
         if: steps.catchments.outputs.cache-hit != 'true'
         run: python -m fiman.catchments.build
+      - name: Restore the catchments of Unguja and Pemba
+        id: island-catchments
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/data/unguja/catchments
+            web/data/pemba/catchments
+          key: island-catchments-${{ hashFiles('src/fiman/catchments/build.py', 'src/fiman/catchments/hydrology.py', 'src/fiman/library/streams.py', 'src/fiman/library/overture.py', 'config/catchments.yaml', 'config/aoi/unguja.yaml', 'config/aoi/pemba.yaml') }}
+      - name: Outline the catchments of Unguja and Pemba
+        if: steps.island-catchments.outputs.cache-hit != 'true'
+        run: for island in unguja pemba; do python -m fiman.catchments.build --region $island || exit 1; done
       - name: Flow forecast per catchment
         continue-on-error: true
-        run: python -m fiman.catchments.forecast
+        run: for region in dar_es_salaam unguja pemba; do python -m fiman.catchments.forecast --region $region; done
       # "What if" inundation library, built by the "Inundation library" workflow. The newest
       # complete build for the current code wins; otherwise extents-only; otherwise any older one.
       - name: Restore inundation library
@@ -77,6 +94,22 @@ jobs:
             library-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
             library-partial-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/aoi/dar_es_salaam.yaml') }}-
             library-
+      - name: Restore inundation library of Unguja
+        uses: actions/cache/restore@v4
+        with:
+          path: web/data/unguja/library
+          key: island-library-unguja-latest
+          restore-keys: |
+            island-library-unguja-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/basins.yaml', 'config/aoi/unguja.yaml') }}-
+            island-library-unguja-
+      - name: Restore inundation library of Pemba
+        uses: actions/cache/restore@v4
+        with:
+          path: web/data/pemba/library
+          key: island-library-pemba-latest
+          restore-keys: |
+            island-library-pemba-full-${{ hashFiles('src/fiman/library/**', 'config/library.yaml', 'config/basins.yaml', 'config/aoi/pemba.yaml') }}-
+            island-library-pemba-
       # LISFLOOD-FP storm scenarios, run by the "Flood model" workflow: newest results for the
       # current model code, otherwise the newest of any version.
       - name: Restore flood model results
@@ -131,6 +164,29 @@ jobs:
         if: steps.scene.outputs.id != '' && steps.flood-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: python -m fiman.flood_mapping.pc --latest --out-dir web/data/flood
+      - name: Newest Sentinel-1 scenes of Unguja and Pemba
+        id: island-scenes
+        continue-on-error: true
+        run: |
+          u=$(python -m fiman.flood_mapping.pc --aoi unguja --latest --print-latest-scene)
+          p=$(python -m fiman.flood_mapping.pc --aoi pemba --latest --print-latest-scene)
+          echo "ids=$u-$p" >> "$GITHUB_OUTPUT"
+      - name: Restore flood maps of Unguja and Pemba
+        id: island-flood-cache
+        if: steps.island-scenes.outputs.ids != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/data/unguja/flood
+            web/data/pemba/flood
+          key: island-flood-${{ steps.island-scenes.outputs.ids }}
+      - name: Map flood extent on Unguja and Pemba
+        if: steps.island-scenes.outputs.ids != '' && steps.island-flood-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          for island in unguja pemba; do
+            python -m fiman.flood_mapping.pc --aoi $island --latest --out-dir web/data/$island/flood || true
+          done
       - name: Bundle the map library (no third-party CDN at run time)
         run: |
           npm pack leaflet@1.9.4 --silent

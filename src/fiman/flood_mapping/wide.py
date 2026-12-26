@@ -7,6 +7,9 @@ what it did not cover, because one pass rarely covers all basins.
 
 The ground there rises to over 2,000 m, so the height limit that suits the city's floodplains does not
 work. Water counts on flood-prone ground instead: at most 5 m above the nearest river (web/prone).
+
+An island is mapped the same way as a whole, but with the city's height limit: on Unguja much flood-prone
+ground has no river to measure from.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import json
 import math
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -24,17 +27,18 @@ import numpy as np
 from fiman import config
 from fiman.flood_mapping import pc
 
-PRONE = Path(__file__).resolve().parents[3] / "web" / "prone"
+PRONE = config.web_folder("prone")
 PRONE_CLASSES = (1, 2, 3, 4)  # see fiman.library.prone; 5 is "not checked"
 ENOUGH = 0.995                # share of a tile that must be seen before older passes are left alone
 
 
-@lru_cache(maxsize=1)
-def region():
+@cache
+def region(name: str = config.MAINLAND):
     from shapely import union_all
     from shapely.geometry import shape
 
-    features = json.loads((PRONE / "region.geojson").read_text(encoding="utf-8"))["features"]
+    path = config.web_folder("prone", name) / "region.geojson"
+    features = json.loads(path.read_text(encoding="utf-8"))["features"]
     return union_all([shape(f["geometry"]) for f in features])
 
 
@@ -127,7 +131,8 @@ def tile(box, area, event, baseline, cfg: dict) -> dict | None:
             break
     if water is None:
         return None
-    water &= prone(affine, c["crs"], water.shape)
+    if c["max_elevation_m"] is None:
+        water &= prone(affine, c["crs"], water.shape)
     return {"water": water, "seen": int(seen.sum()), "affine": affine, "times": times}
 
 
@@ -148,11 +153,14 @@ def run(event: config.DateWindow, baseline: config.DateWindow, aoi: dict, cfg: d
     c = cfg["planetary_computer"]
     wide = c["rest_of_basins"]
     res, crs = wide["resolution_m"], c["crs"]
-    c["max_elevation_m"] = None  # flood-prone ground is used instead
     # The same smallest area as in the city's box, on larger cells.
     small = cfg["detection"]["min_connected_pixels"] * (c["resolution_m"] / res) ** 2
     cfg["detection"]["min_connected_pixels"] = max(2, round(small))
-    area = region().difference(rectangle(*aoi["bbox"]))
+    if aoi.get("island"):
+        area = region(aoi["name"])
+    else:
+        area = region().difference(rectangle(*aoi["bbox"]))
+        c["max_elevation_m"] = None  # flood-prone ground is used instead
 
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda t: tried(t, area, event, baseline, cfg), tiles(area, wide["tile_deg"])))

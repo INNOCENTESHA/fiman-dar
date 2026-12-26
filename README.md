@@ -7,6 +7,8 @@ lives on anyone's personal computer.
 > Coverage: all of Dar es Salaam (Kinondoni, Ubungo, Ilala, Temeke, Kigamboni) and the
 > neighbouring parts of Pwani that drain into it (Bagamoyo, Kibaha, Kisarawe, Mkuranga and
 > the lower Ruvu), set in [config/aoi/dar_es_salaam.yaml](config/aoi/dar_es_salaam.yaml).
+> **Unguja and Pemba** have their own views of the map, chosen with a switch: river flow, flood-prone areas and
+> satellite water, but no depth forecast and no alerts yet ([docs/islands.md](docs/islands.md)).
 > The Msimbazi basin (config/aoi/msimbazi.yaml) remains available for detailed studies.
 >
 > Status: early development. Alerts are produced with CAP status `Exercise` only;

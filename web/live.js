@@ -16,6 +16,22 @@
   const RAINING_MM_H = 0.5; // catchment-mean rain in the last hour that counts as "raining now"
   const sum = (a) => a.reduce((x, y) => x + y, 0);
 
+  // The page shows one area at a time, chosen by ?area= in its address. `box` is what the satellite rain
+  // picture covers, [west, south, east, north]; `dir` is the folder of the area's own files.
+  const AREAS = {
+    mainland: { name: "Dar es Salaam", dir: "", box: [37.2, -7.9, 39.6, -6.2] }, // all of prone/region.geojson
+    unguja: { name: "Unguja", dir: "unguja/", box: [39.10, -6.52, 39.65, -5.68] },
+    pemba: { name: "Pemba", dir: "pemba/", box: [39.52, -5.52, 39.92, -4.82] },
+  };
+  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("area");
+  const area = Object.hasOwn(AREAS, asked || "") ? asked : "mainland", AREA = { id: area, island: area !== "mainland", ...AREAS[area] };
+  // Where the page finds a file of this area: kept files are in prone/ and rain/, the rest in data/.
+  const file = (path) => path.replace(/^(prone|rain|data)\//, `$1/${AREA.dir}`);
+  const areaLink = (page, id) => page + (id === "mainland" ? "" : `?area=${id}`);
+  // The switch between the areas, for the top of each page.
+  const areaSwitch = (page, lang) => Object.keys(AREAS).map((id) => `<a href="${areaLink(page, id)}"` +
+    `${id === area ? ' class="on" aria-current="page"' : ""}>${id === "mainland" ? { sw: "Tanzania Bara", en: "Mainland" }[lang] : AREAS[id].name}</a>`).join("");
+
   function wetness(mm) {
     if (mm <= WET_MM[0]) return -1;
     if (mm >= WET_MM[2]) return 1;
@@ -134,7 +150,7 @@
         thresholds[lv][h] = Math.round(v.normal + Math.abs(w) * ((w > 0 ? v.wet : v.dry) - v.normal));
       }
     }
-    return { id: c.id, name: c.name, model: pick, ...r, start, ground: w < -0.5 ? "dry" : w > 0.5 ? "wet" : "normal",
+    return { id: c.id, name: c.name, name_sw: c.name_sw, model: pick, ...r, start, ground: w < -0.5 ? "dry" : w > 0.5 ? "wet" : "normal",
              thresholds_now_mm: thresholds, models };
   }
 
@@ -154,7 +170,7 @@
   // ---------- words shared by the map and the dashboard
   const SW_NAMES = { mapinga: "Mto Mapinga", msimbazi: "Msimbazi (bonde lote)", "msimbazi-upper": "Msimbazi ya juu (Kinyerezi)",
                      kigamboni: "Mto wa pwani, Kigamboni" };
-  const nameOf = (c, lang) => (lang === "sw" && SW_NAMES[c.id]) || c.name;
+  const nameOf = (c, lang) => (lang === "sw" && (c.name_sw || SW_NAMES[c.id])) || c.name;
   const placeName = (name, lang) => lang === "sw" ? name.replace(" at ", ", ").replace(" near ", ", karibu na ") : name;
   const TEXT = {
     sw: { levels: { watch: "Tahadhari", warning: "Onyo", evacuate: "Hama sasa" },
@@ -162,13 +178,15 @@
       rain: "Mvua inanyesha", rainMore: (p) => `Kwenye: ${p}. Hakuna mto unaotarajiwa kufikia kiwango cha tahadhari ndani ya siku 3.`,
       coming: (l) => `Mafuriko yanatarajiwa: ${l}`, flood: (l) => `Mafuriko sasa: ${l}`, more: (n) => ` na mengine ${n}`,
       place: (n, q, w) => `${n}: kilele m³/s ${q}, ${w}`,
-      notice: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilikosa mafuriko ya Msimbazi ya tarehe 17 Desemba 2026. Fuata tahadhari za TMA."] },
+      notice: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilikosa mafuriko ya Msimbazi ya tarehe 17 Desemba 2026. Fuata tahadhari za TMA."],
+      noticeIsland: ["Toleo la majaribio: usilitegemee kwa usalama wako.", "Inaweza kukosa mafuriko halisi: kwa mvua ya setilaiti ilionyesha siku sahihi mafuriko 2 tu kati ya 6 yaliyoripotiwa Unguja (2005–2020). Mafuriko ya mifereji na madimbwi ya mjini hayaonyeshwi. Fuata tahadhari za TMA."] },
     en: { levels: { watch: "Watch", warning: "Warning", evacuate: "Evacuate" },
       quiet: "The model shows no flood", quietMore: "No river is expected to reach Watch level within 3 days.",
       rain: "Rain is falling", rainMore: (p) => `Over: ${p}. No river is expected to reach Watch level within 3 days.`,
       coming: (l) => `Flooding expected: ${l}`, flood: (l) => `Flooding now: ${l}`, more: (n) => ` and ${n} more`,
       place: (n, q, w) => `${n}: peak ${q} m³/s, ${w}`,
-      notice: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it missed the Msimbazi flood of 17 December 2026. Follow TMA warnings."] },
+      notice: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it missed the Msimbazi flood of 17 December 2026. Follow TMA warnings."],
+      noticeIsland: ["Test version: do not rely on it for your safety.", "It can miss real floods: with satellite rain it showed only 2 of 6 floods reported on Unguja (2005–2020) on the right days. Floods from town drains and ponds are not shown. Follow TMA warnings."] },
   };
   const flowText = (q) => q >= 10 ? Math.round(q).toLocaleString() : q < 0.05 ? "0" : q.toFixed(1);
   const local = (ms, lang, opts) => new Date(ms).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
@@ -185,7 +203,7 @@
   }
 
   // What visitors must know before they use any number here; shown at the top of both pages.
-  const notice = (lang) => TEXT[lang].notice;
+  const notice = (lang) => AREA.island ? TEXT[lang].noticeIsland : TEXT[lang].notice;
 
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   // Where to ask for a sub-catchment's rain: its centre on a 0.05 degree grid, finer than the weather
@@ -254,7 +272,7 @@
   }
   async function run(catchments, past) {
     if (past) {
-      const got = await Promise.all(rainMonths(past).map((m) => fetch(`rain/${m}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+      const got = await Promise.all(rainMonths(past).map((m) => fetch(file(`rain/${m}.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
       if (got.every(Boolean)) return { ...parseMonths(catchments, got, past), rain: "satellite", past: true, fetched_at: Date.now() };
     }
     const r = await fetch(rainUrl(catchments, past), { cache: "no-store" });
@@ -266,8 +284,8 @@
   // Rain rate seen by the Meteosat weather satellite (EUMETSAT H SAF H63), a new picture every 15 minutes.
   const SAT = "https://view.eumetsat.int/geoserver/", SAT_LAYER = "msg_iodc:h63";
   const SAT_FIRST = Date.UTC(2022, 11, 9, 8);
-  // All the river basins of prone/region.geojson, in cells of 0.01 degrees.
-  const SAT_BOX = { w: 37.2, s: -7.9, e: 39.6, n: -6.2, width: 240, height: 170 };
+  // The area's box in cells of 0.01 degrees.
+  const satBox = ([w, s, e, n]) => ({ w, s, e, n, width: Math.round((e - w) * 100), height: Math.round((n - s) * 100) });
   async function satelliteTime() {
     const r = await fetch(SAT + "msg_iodc/h63/ows?service=WMS&version=1.3.0&request=GetCapabilities", { cache: "no-store" });
     const m = r.ok && (await r.text()).match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/);
@@ -279,7 +297,7 @@
   async function satellite(past) {
     if (past && past < SAT_FIRST) throw new Error("no satellite picture that far back");
     const time = past ? Math.floor(past / 900e3) * 900e3 : await satelliteTime();
-    const b = SAT_BOX, r = await fetch(`${SAT}wms?` + new URLSearchParams({ service: "WMS", version: "1.1.1",
+    const b = satBox(AREA.box), r = await fetch(`${SAT}wms?` + new URLSearchParams({ service: "WMS", version: "1.1.1",
       request: "GetMap", layers: SAT_LAYER, styles: "", srs: "EPSG:4326", bbox: [b.w, b.s, b.e, b.n].join(","),
       width: b.width, height: b.height, format: "image/png", transparent: "true", time: new Date(time).toISOString() }));
     if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) throw new Error(`satellite service: ${r.status}`);
@@ -310,6 +328,6 @@
     return { time, any, url: flat.toDataURL(), bounds: [[b.s, b.w], [b.n, b.e]], rainAt };
   }
 
-  return { STEP_H, SAT_FIRST, satellite, LEVELS, wetness, hydrograph, assess, event, notice, rainUrl, parse, rainMonths, parseMonths, run,
+  return { STEP_H, SAT_FIRST, AREAS, AREA, file, areaLink, areaSwitch, satBox, satellite, LEVELS, wetness, hydrograph, assess, event, notice, rainUrl, parse, rainMonths, parseMonths, run,
            nameOf, placeName, flowText, local, peakWhen, banner };
 });

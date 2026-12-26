@@ -7,6 +7,10 @@
   <link rel="stylesheet" href="vendor/leaflet.css">
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; color: #1d2733; }
+    .areas { display: flex; margin: 10px 0 0; border: 1px solid #c9d3dd; border-radius: 8px; overflow: hidden; }
+    .areas a { flex: 1; text-align: center; padding: 8px 4px; font-size: 13px; font-weight: 600; color: #0b4fa8; text-decoration: none; }
+    .areas a + a { border-left: 1px solid #c9d3dd; }
+    .areas a.on { background: #0b4fa8; color: #fff; }
     #map { position: absolute; inset: 0; background: #dfe6ec; }
     .leaflet-tile-pane { filter: grayscale(.7) brightness(1.05); } /* quiet base map, so the flood layers stand out */
     #panel { position: absolute; z-index: 1000; top: 12px; left: 12px; bottom: 12px; width: 360px; box-sizing: border-box;
@@ -93,9 +97,10 @@
   <div id="panel">
     <header>
       <h1 data-t="title"></h1>
-      <a href="dashboard.html" data-t="dashLink"></a>
+      <a id="dashLink" href="dashboard.html" data-t="dashLink"></a>
       <button id="lang"></button>
     </header>
+    <nav id="areas" class="areas"></nav>
     <p id="notice" role="note"><b></b> <span></span></p>
     <div id="event" class="wait" role="status"></div>
     <p class="muted"><span class="live-dot off" id="liveDot"></span><span id="liveAge"></span> <span id="satLine"></span></p>
@@ -119,6 +124,7 @@
       <table id="liveTable"></table>
     </div>
     <p class="muted" id="liveNote"></p>
+    <p class="muted" id="islandNote" hidden></p>
     <!-- Opening a section switches its map layer on; every layer also has a switch in the map key. -->
     <div id="more">
       <details data-layer="prone" id="proneBox" hidden>
@@ -173,6 +179,7 @@
   <script src="live.js"></script>
   <script src="flood.js"></script>
   <script>
+    const { AREA, file } = FimanLive;
     const T = {
       sw: {
         live: { loading: "Inapakia mvua ya sasa…",
@@ -185,7 +192,7 @@
           btnLive: "Sasa hivi", apr: "Aprili 2024", hid: "Hidaya 2024", date: "Chagua tarehe",
           note: "Makadirio ya modeli, si vipimo vya mto. Gusa bonde kuona mvua ya saa 24 katika kila sehemu yake.",
           notePast: { satellite: "Mvua ya tarehe hii ni ya setilaiti (NOAA CMORPH).", era5: "Mvua ya tarehe hii ni ya ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." } },
-        title: "Mafuriko Dar es Salaam",
+        title: `Mafuriko ${AREA.name}`,
         floodNow: "Sasa",
         fl: { title: "Maji ya mafuriko", modes: { depth: "Kina", speed: "Kasi", danger: "Hatari" }, play: "Cheza", pause: "Simamisha",
           when: (w, km2) => `<b>${w}</b>: maji yamefunika km² ${km2}`, now: "Sasa",
@@ -199,9 +206,12 @@
         proneHead: "Maeneo yanayokumbwa na mafuriko",
         basin: (p) => `<b>${p.name ? esc(p.name) : "Bonde lenye jina lisilothibitishwa"}</b><br>km² ${p.area_km2.toLocaleString("en")}<br>Mipaka tu: hakuna makadirio ya mtiririko`,
         proneHelp: "Maeneo yaliyo chini karibu na mito, na maeneo ambayo satelaiti huona maji mara kwa mara.",
-        proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti", "Haijapimwa: pwani isiyo na mto kwenye ramani"],
+        proneClass: ["", "Hatari ndogo", "Hatari ya kati", "Hatari kubwa", "Maji yaliyoonekana na satelaiti", AREA.island ? "Haijapimwa: hakuna mto wa kupimia" : "Haijapimwa: pwani isiyo na mto kwenye ramani"],
         proneCols: ["Eneo", "Urefu juu ya mto", "Nyumba zilizowahi kufurika"], proneAbove: (a, b) => `m ${a}–${b}`, proneRest: "Nje ya maeneo haya",
         proneNote: (n) => `Safu ya mwisho: majibu ya kaya ${n} karibu na mto Msimbazi (Ramani Huria, 2017–2018). Kwingine ramani hii haijalinganishwa na majibu ya wakazi. Rangi ya kijivu haimaanishi salama. Mafuriko ya mifereji iliyoziba hayaonyeshwi.`,
+        proneIsland: "Ramani hii haijalinganishwa na majibu ya wakazi wa kisiwa hiki. Rangi ya kijivu haimaanishi salama." +
+          (AREA.id === "unguja" ? " Mashariki na kusini mwa Unguja ni mawe ya matumbawe: maji hupenya ardhini na hakuna mito." : "") + " Mafuriko ya mifereji na madimbwi hayaonyeshwi.",
+        islandNote: "Utabiri wa kina cha maji bado haupo kwa visiwa.",
         floodHead: "Maji yaliyoonekana na satelaiti",
         fcHead: "Utabiri wa kina cha maji", dashLink: "Takwimu",
         fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
@@ -219,7 +229,7 @@
         depth: "Kina (m)",
         lg: { title: "Tabaka za ramani", base: "Ramani ya mitaa", outline: "Mipaka tu, hakuna makadirio", riverLine: "Rangi hubadilika kukiwa na tahadhari", satScale: "Nyepesi → kubwa", satNone: "Hakuna mvua sasa", depth: "Kina cha maji (m)", sat: "Maji ya ziada", whatif: "Eneo litakalofurika",
               rain: "Mvua ya saa 24 (mm)", gauge: "Hali ya mto", facility: "Shule / afya: itafurika", facilityOk: "Shule / afya: haitafikiwa",
-              satRain: "Mvua sasa (satelaiti)", level: "Mabonde ya mito", calm: "Kawaida", river: "Mito na vijito" },
+              satRain: "Mvua sasa (satelaiti)", level: "Mabonde ya mito", calm: "Kawaida", river: "Mito na vijito", traced: "Njia ya mto kutokana na umbo la ardhi" },
         whatifHead: "Mito ikipanda?",
         whatifHelp: "Sogeza kuona eneo litakalofurika maji yakipanda juu ya mto:",
         stageLine: (m, km2) => `Maji <b>m ${m}</b> juu ya mto: <b>km² ${km2}</b> zinafurika`,
@@ -251,7 +261,7 @@
           btnLive: "Live", apr: "April 2024", hid: "Hidaya 2024", date: "Pick a date",
           note: "Model estimates, not river readings. Choose a catchment to see the 24-hour rain on each part of it.",
           notePast: { satellite: "Rain for this date comes from satellites (NOAA CMORPH).", era5: "Rain for this date comes from ERA5, which often understates short, heavy bursts." } },
-        title: "Dar es Salaam floods",
+        title: `${AREA.name} floods`,
         floodNow: "Now",
         fl: { title: "Flood water", modes: { depth: "Depth", speed: "Speed", danger: "Danger" }, play: "Play", pause: "Pause",
           when: (w, km2) => `<b>${w}</b>: water covers ${km2} km²`, now: "Now",
@@ -265,9 +275,12 @@
         proneHead: "Flood-prone areas",
         basin: (p) => `<b>${p.name ? esc(p.name) : "Basin, name not confirmed"}</b><br>${p.area_km2.toLocaleString("en")} km²<br>Outline only: no flow estimate`,
         proneHelp: "Low ground near rivers, and places where satellites keep seeing water in the rainy seasons.",
-        proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite", "Not checked: coast with no mapped river"],
+        proneClass: ["", "Lower risk", "Medium risk", "High risk", "Water seen by satellite", AREA.island ? "Not checked: no river to measure from" : "Not checked: coast with no mapped river"],
         proneCols: ["Area", "Height above river", "Homes ever flooded"], proneAbove: (a, b) => `${a}–${b} m`, proneRest: "Outside these areas",
         proneNote: (n) => `Last column: answers of ${n} households near the Msimbazi (Ramani Huria, 2017–2018). Elsewhere this map has not been checked with residents. Grey does not mean safe. Flooding from blocked drains is not shown.`,
+        proneIsland: "This map has not been checked with residents of this island. Grey does not mean safe." +
+          (AREA.id === "unguja" ? " The east and south of Unguja are coral rock: rain sinks in and there are no rivers." : "") + " Floods from drains and ponds are not shown.",
+        islandNote: "There is no water depth forecast for the islands yet.",
         floodHead: "Water seen by satellite",
         fcHead: "Flood depth forecast", dashLink: "Statistics",
         fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
@@ -285,7 +298,7 @@
         depth: "Depth (m)",
         lg: { title: "Map layers", base: "Street map", outline: "Outline only, no flow estimate", riverLine: "Changes colour with a warning", satScale: "Light → heavy", satNone: "No rain now", depth: "Water depth (m)", sat: "Extra water", whatif: "Area that would flood",
               rain: "24-hour rain (mm)", gauge: "River status", facility: "School / clinic: floods", facilityOk: "School / clinic: stays dry",
-              satRain: "Rain now (satellite)", level: "River catchments", calm: "Normal", river: "Rivers and streams" },
+              satRain: "Rain now (satellite)", level: "River catchments", calm: "Normal", river: "Rivers and streams", traced: "River course traced from terrain" },
         whatifHead: "What if the river rises?",
         whatifHelp: "Drag to see what floods when water rises above the river:",
         stageLine: (m, km2) => `Water <b>${m} m</b> above the river: <b>${km2} km²</b> flooded`,
@@ -307,7 +320,8 @@
         other: "Kiswahili",
       },
     };
-    let lang = "sw";
+    const stored = () => { try { return localStorage.getItem("fimanLang"); } catch { return null; } };
+    let lang = stored() === "en" ? "en" : "sw";
     let forecast = null, flood = null;
     let model = null, modelPick = 0;
     let gauges = null, library = null, prone = null, facilityLayer = null;
@@ -327,6 +341,11 @@
       document.documentElement.lang = lang;
       document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
       $("lang").textContent = t.other;
+      document.title = `FIMAN: ${t.title}`;
+      $("areas").innerHTML = FimanLive.areaSwitch("index.html", lang);
+      $("dashLink").href = FimanLive.areaLink("dashboard.html", AREA.id);
+      $("islandNote").hidden = !AREA.island;
+      $("islandNote").textContent = t.islandNote;
       [$("notice").children[0].textContent, $("notice").children[1].textContent] = FimanLive.notice(lang);
       if (forecast) {
         $("rain").innerHTML = t.rainLine(forecast.consensus_rain_24h_mm) + `<br><span class="muted">${t.updated}: ` +
@@ -351,7 +370,11 @@
       renderLegend();
     }
 
-    $("lang").onclick = () => { lang = lang === "sw" ? "en" : "sw"; render(); };
+    $("lang").onclick = () => {
+      lang = lang === "sw" ? "en" : "sw";
+      try { localStorage.setItem("fimanLang", lang); } catch { /* the choice then holds for this page only */ }
+      render();
+    };
 
     // Leaflet with OpenStreetMap tiles: no WebGL needed, works on older phones and PCs.
     // If the map library cannot load, the forecast panel still works.
@@ -422,7 +445,8 @@
       const key = {
         catch: () => Object.entries(levelColour).map(([k, c]) => row(box(c), k === "none" ? t.calm : T[lang].levels[k])).join("") +
           row(`<span class="sw" style="height:0;border-top:2px dashed ${OUTLINE_COLOUR}"></span>`, t.outline),
-        river: () => row(`<span class="sw" style="height:0;border-top:3px solid ${RIVER_COLOUR}"></span>`, t.riverLine),
+        river: () => row(`<span class="sw" style="height:0;border-top:3px solid ${RIVER_COLOUR}"></span>`, t.riverLine) +
+          (AREA.island ? row(`<span class="sw" style="height:0;border-top:2px dotted ${RIVER_COLOUR}"></span>`, t.traced) : ""),
         satRain: () => sat.any ? ramp(t.satScale, ["#c4e5b1", "#40b5c2", "#1d8fbd"].map((c) => [c, "&nbsp;"])) : row("", t.satNone),
         depth: () => player && player.mode !== "depth" ? floodKey() : depth(), model: depth,
         prone: () => [3, 2, 1, 4, 5].map((k) => row(box(prone.colours[k - 1]), T[lang].proneClass[k])).join(""),
@@ -442,7 +466,7 @@
     const rainColor = (mm) => mm >= 120 ? "#eb5757" : mm >= 80 ? "#f2994a" : mm >= 50 ? "#f2c94c" : mm >= 25 ? "#4a90d9" : mm >= 10 ? "#a9cdf0" : "#e3eefa";
 
     render();
-    getJson("data/forecast.json").then((data) => {
+    getJson(file("data/forecast.json")).then((data) => {
       forecast = data;
       $("rainBox").hidden = false;
       render();
@@ -450,7 +474,7 @@
 
     // Flood map: the Google Cloud bucket if configured, otherwise the open-data result
     // published with this site.
-    const floodBase = cfg.dataBaseUrl ? `${cfg.dataBaseUrl}/flood/${cfg.aoi}` : "data/flood";
+    const floodBase = cfg.dataBaseUrl ? `${cfg.dataBaseUrl}/flood/${AREA.island ? AREA.id : cfg.aoi}` : file("data/flood");
     getJson(`${floodBase}/latest.json`).then((data) => { flood = data; $("satBox").hidden = false; render(); })
       .catch((err) => console.error("satellite flood map unavailable", err));
     async function loadSatellite() {
@@ -502,11 +526,13 @@
       const wide = window.innerWidth > 600; // keep it clear of the panel
       map.fitBounds(layer.getBounds(), { paddingTopLeft: [wide ? 384 : 8, 8], paddingBottomRight: [wide ? 40 : 8, 8] });
     }
+    // The mainland opens on its rivers with a flow estimate, an island as a whole.
+    const everything = () => AREA.island ? { getBounds: () => L.latLngBounds([AREA.box[1], AREA.box[0]], [AREA.box[3], AREA.box[2]]) } : catchLayer;
     // Choose a catchment and go to it; choosing it again goes back to the whole map.
     function choose(id) {
       livePick = livePick === id ? null : id;
       renderLive();
-      if (catchLayer) showOnMap(catchLayer.getLayers().find((l) => l.feature.properties.id === livePick) || catchLayer);
+      if (catchLayer) showOnMap(catchLayer.getLayers().find((l) => l.feature.properties.id === livePick) || everything());
     }
     // The chosen catchment's sub-catchments, each with its own rain of the last 24 hours.
     let unitGeo = null, unitLayer = null;
@@ -617,6 +643,7 @@
     };
     // OpenStreetMap rivers and streams, the ones the model follows, in the colour of their catchment.
     const riverStyle = (f) => {
+      if (f.properties.class === "traced") return { color: RIVER_COLOUR, opacity: 0.8, weight: map.getZoom() < 11 ? 1 : 1.6, dashArray: "1 4" };
       const r = live && live.catchments.find((c) => c.id === f.properties.catchment), lv = (r && r.level) || "none";
       return { color: lv === "none" || water() ? RIVER_COLOUR : levelColour[lv], opacity: 0.9,
         weight: ((f.properties.class === "stream" ? 1.3 : 2.6) + (lv === "none" || water() ? 0 : 1.5)) * (map.getZoom() < 11 ? 0.55 : 1) };
@@ -628,7 +655,7 @@
         if (id === liveRun) { live = res; liveError = false; }
       }).catch((err) => { console.error(err); if (id === liveRun) liveError = true; });
       const picture = FimanLive.satellite(when).then(async (s) => {
-        basinArea = basinArea || await getJson("prone/region.geojson");
+        basinArea = basinArea || await getJson(file("prone/region.geojson"));
         if (id !== liveRun) return;
         sat = { ...s, over: cats.filter((c) => c.units.some((u) => s.rainAt(...u.point))) };
         renderLegend();
@@ -653,29 +680,29 @@
         $("liveAge").textContent = liveError ? T[lang].live.fail : T[lang].live.age(Math.floor((Date.now() - live.fetched_at) / 60e3));
       }
     }, 20e3);
-    getJson("data/catchments/catchments.json").then(async (data) => {
+    getJson(file("data/catchments/catchments.json")).then(async (data) => {
       cats = data.catchments;
       refreshLive();
       if (!map) return;
-      const geo = await getJson("data/catchments/catchments.geojson");
+      const geo = await getJson(file("data/catchments/catchments.geojson"));
       // the inner catchment (upper Msimbazi) goes last, so it can still be clicked
       geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
       catchLayer = L.geoJSON(geo, { style: catchStyle }).addTo(groups.catch).bringToBack();
       renderLegend();
-      getJson("data/catchments/units.geojson").then((d) => { unitGeo = d; drawUnits(); drawRain(); })
+      getJson(file("data/catchments/units.geojson")).then((d) => { unitGeo = d; drawUnits(); drawRain(); })
         .catch((err) => console.error("sub-catchments unavailable", err));
-      getJson("data/catchments/rivers.geojson").then((rivers) => {
+      getJson(file("data/catchments/rivers.geojson")).then((rivers) => {
         const own = { ...rivers, features: rivers.features.filter((f) => f.properties.catchment) };
         riverLayer = L.geoJSON(own, { style: riverStyle, interactive: false }).addTo(groups.river);
         map.on("zoomend", () => riverLayer.setStyle(riverStyle));
-        return getJson("prone/basin-rivers.geojson").then((rest) => riverLayer.addData(rest));
+        return getJson(file("prone/basin-rivers.geojson")).then((rest) => riverLayer.addData(rest));
       }).catch((err) => console.error("rivers unavailable", err));
       // Whole basins next to them (src/fiman/library/basins.py): outline only, there is no flow estimate.
-      getJson("prone/basins.geojson").then((basins) => {
+      getJson(file("prone/basins.geojson")).then((basins) => {
         L.geoJSON(basins, { style: { color: OUTLINE_COLOUR, weight: 1.5, dashArray: "6 4", fillOpacity: 0.03 } })
           .bindTooltip((l) => T[lang].basin(l.feature.properties), { sticky: true }).addTo(groups.catch).bringToBack();
       }).catch((err) => console.error("basins unavailable", err));
-      showOnMap(catchLayer);
+      showOnMap(everything());
       map.on("zoomend", drawUnits);
       catchLayer.bindTooltip((l) => {
         const t = T[lang].live, r = live && live.catchments.find((c) => c.id === l.feature.properties.id);
@@ -701,7 +728,8 @@
       $("fcNote").textContent = t.fcNote(new Date(fcast.generated_at).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
         { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium", timeStyle: "short" }));
     }
-    getJson("data/flood_forecast/summary.json").then((data) => {
+    const mainland = (url) => AREA.island ? new Promise(() => {}) : getJson(url); // not made for the islands yet
+    mainland("data/flood_forecast/summary.json").then((data) => {
       fcast = data;
       renderForecast();
       openFlood();
@@ -713,7 +741,7 @@
       if (player) { player.remove(); player = null; restyle(); }
       if (maxLayer) { groups.depth.removeLayer(maxLayer); maxLayer = null; }
       renderFlood(); renderLegend();
-      if (!map || (past && !key) || (!past && !fcast)) return;
+      if (!map || AREA.island || (past && !key) || (!past && !fcast)) return; // not made for the islands yet
       const base = past ? `data/flood_events/${key}` : "data/flood_forecast";
       try {
         const sum = past ? await getJson(`${base}/summary.json`) : fcast;
@@ -803,7 +831,7 @@
         .bindTooltip((l) => `${T[lang].depth}: ${l.feature.properties.min_m}` +
           (l.feature.properties.max_m ? `–${l.feature.properties.max_m}` : "+")).addTo(groups.model);
     }
-    getJson("data/model/model.json").then((data) => {
+    mainland("data/model/model.json").then((data) => {
       model = data;
       if (!model.scenarios || !model.scenarios.length) return;
       $("modelBox").hidden = false;
@@ -824,7 +852,7 @@
             `<td>${fmt(g.discharge)}</td><td>${fmt(g.forecast_peak)}</td></tr>`;
         }).join("") + "</tbody>";
     }
-    getJson("data/gauges.json").then((data) => {
+    mainland("data/gauges.json").then((data) => {
       gauges = data;
       $("gaugeBox").hidden = false;
       renderGauges();
@@ -840,18 +868,19 @@
     function renderProne() {
       if (!prone) return;
       const t = T[lang], [far, mid, near] = prone.stages_m, share = (s) => `${Math.round(100 * s.flooded / s.homes)}%`;
+      const asked = prone.survey, cols = asked ? t.proneCols : t.proneCols.slice(0, 2); // no survey on the islands
       const above = ["", t.proneAbove(mid, far), t.proneAbove(near, mid), t.proneAbove(0, near)];
-      $("proneTable").innerHTML = `<thead><tr>${t.proneCols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
-        [3, 2, 1, 0].map((k) => `<tr><td>${k ? `<i class="lv" style="background:${prone.colours[k - 1]}"></i>${t.proneClass[k]}` : t.proneRest}</td>` +
-          `<td>${above[k] || "–"}</td><td>${share(prone.survey[k])}</td></tr>`).join("") + "</tbody>";
-      $("proneNote").textContent = t.proneNote(prone.survey.reduce((n, s) => n + s.homes, 0).toLocaleString("en"));
+      $("proneTable").innerHTML = `<thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
+        (asked ? [3, 2, 1, 0] : [3, 2, 1]).map((k) => `<tr><td>${k ? `<i class="lv" style="background:${prone.colours[k - 1]}"></i>${t.proneClass[k]}` : t.proneRest}</td>` +
+          `<td>${above[k] || "–"}</td>${asked ? `<td>${share(asked[k])}</td>` : ""}</tr>`).join("") + "</tbody>";
+      $("proneNote").textContent = !asked ? t.proneIsland : t.proneNote(asked.reduce((n, s) => n + s.homes, 0).toLocaleString("en"));
     }
     function showProne() {
       if (!map || !prone || groups.prone.getLayers().length) return;
-      prone.pictures.forEach((p) => L.imageOverlay(`prone/${p.file}`, p.bounds, { opacity: 0.65, className: "crisp",
-        attribution: "Climate Risk Database (CC BY 4.0), Copernicus" }).addTo(groups.prone));
+      prone.pictures.forEach((p) => L.imageOverlay(file(`prone/${p.file}`), p.bounds, { opacity: 0.65, className: "crisp",
+        attribution: prone.survey ? "Climate Risk Database (CC BY 4.0), Copernicus" : "Copernicus" }).addTo(groups.prone));
     }
-    getJson("prone/prone.json").then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); renderLegend(); })
+    getJson(file("prone/prone.json")).then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); renderLegend(); })
       .catch((err) => console.error("flood-prone areas unavailable", err));
 
     // "What if" inundation library (like the NC FIMAN stage map libraries).
@@ -859,7 +888,7 @@
     // A picture holds for each cell the first stage that floods it; paint the cells up to the chosen one.
     async function loadStagePicture(p) {
       const img = new Image();
-      img.src = `data/library/${p.file}`;
+      img.src = file(`data/library/${p.file}`);
       await img.decode();
       const canvas = document.createElement("canvas"), w = canvas.width = img.naturalWidth, h = canvas.height = img.naturalHeight;
       const g = canvas.getContext("2d", { willReadFrequently: true });
@@ -902,12 +931,12 @@
     }
     async function loadLibraryLayers() {
       if (facilityLayer) return;
-      facilityLayer = L.geoJSON(await getJson("data/library/facilities.geojson"), {
+      facilityLayer = L.geoJSON(await getJson(file("data/library/facilities.geojson")), {
         pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 3, color: "#fff", weight: 1, fillOpacity: 0.9 })
           .bindTooltip(() => `${esc(f.properties.name || f.properties.amenity)}: ${T[lang].floodsAt} ${f.properties.floods_at_m} m`),
       });
     }
-    getJson("data/library/library.json").then((data) => {
+    getJson(file("data/library/library.json")).then((data) => {
       if (!data.pictures) return; // an older result, cut off at a square
       library = data;
       $("whatif").hidden = false;

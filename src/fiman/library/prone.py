@@ -2,6 +2,7 @@
 
     python -m fiman.library.prone --history web/data/flood_history/history.npz \
         --survey dar_es_salaam_historical_flood_extent.json
+    python -m fiman.library.prone --region pemba --history history.npz     # writes web/prone/pemba/
 
 The map covers whole river basins, from ridge to sea (`fiman.library.basins`). `history` holds the count of
 rainy seasons in which Sentinel-1 saw new water (`fiman.flood_mapping.history`). The survey is the household
@@ -35,8 +36,6 @@ UNCHECKED = 5               # class 5: no river to measure from, so not checked 
 UNCHECKED_KM2 = 0.1         # smaller patches are left blank
 EDGE_JUMP, EDGE_KM = 10, 1.2  # false water lines up along the edge of a radar picture
 COLOURS = ("#ffffff", "#fbd38a", "#ee8a3a", "#b3243a", "#6a4bb0", "#8a939c")
-WEB = config.CONFIG_DIR.parent / "web"
-FOLDER = WEB / "prone"
 
 
 def near_edge(seen: np.ndarray, cell_m: float) -> np.ndarray:
@@ -160,14 +159,18 @@ def main(argv: list[str] | None = None) -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--history", type=Path, required=True)
     p.add_argument("--survey", type=Path)
-    p.add_argument("--catchments", type=Path, default=WEB / "data" / "catchments")
-    p.add_argument("--out-dir", type=Path, default=FOLDER)
+    p.add_argument("--region", choices=config.REGIONS, default=config.MAINLAND)
+    p.add_argument("--catchments", type=Path)
+    p.add_argument("--out-dir", type=Path)
     args = p.parse_args(argv)
-    ground = basins.build()
+    args.catchments = args.catchments or config.web_folder("catchments", args.region)
+    args.out_dir = args.out_dir or config.web_folder("prone", args.region)
+    ground = basins.build(args.region)
     known = json.loads((args.catchments / "catchments.geojson").read_text(encoding="utf-8"))["features"]
-    cfg = config.load_yaml(config.CONFIG_DIR / "basins.yaml")
+    cfg = config.region_settings("basins", args.region)
     outlines = basins.outlines(ground, known, cfg)
     rivers = basins.other_rivers(ground, known, outlines["features"])
+    rivers["features"] += basins.traced_rivers(ground, cfg)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name, data in (("basins", outlines), ("basin-rivers", rivers),
                        ("region", basins.shown(ground, known, outlines["features"]))):

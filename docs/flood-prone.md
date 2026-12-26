@@ -52,6 +52,7 @@ found the same. Radar helps in open land, such as the Ruvu plain and the low gro
 
 ## Limits
 
+- Unguja and Pemba have no survey; how far their maps can be trusted is in [islands.md](islands.md).
 - Outside the Msimbazi wards nothing has been checked with residents.
 - Agreement is weaker away from the main valley. In several blocks of about 1 km with few floods, under half of
   the flooded homes are found: those floods come from drains and small channels, which this map does not know.

@@ -14,8 +14,10 @@ permissions:
   pages: write
   id-token: write
 concurrency:
+  # A publication under way finishes; of those that wait, only the newest runs. Cancelling instead kept the
+  # site from updating while other workflows asked for a refresh one after the other.
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -116,9 +118,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: web/data/model
-          key: model-${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson') }}
+          key: model-${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson', 'config/aoi/*.yaml', 'web/prone/*/region.geojson') }}
           restore-keys: |
-            model-${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson') }}-
+            model-${{ hashFiles('src/fiman/models/lisflood.py', 'src/fiman/models/forecast_flood.py', 'config/models.yaml', 'config/flood_domains.geojson', 'config/flood_rivers.geojson', 'config/aoi/*.yaml', 'web/prone/*/region.geojson') }}-
             model-
       # Rain-driven flood forecast (whole region), run every 3 hours: newest result.
       - name: Restore flood forecast

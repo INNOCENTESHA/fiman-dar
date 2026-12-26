@@ -3,6 +3,7 @@ name: pemba
 display_name: Pemba
 island: true
 bbox: [39.52, -5.52, 39.92, -4.82]   # [west, south, east, north]
+flood_resolution_m: 60   # grid of the flood depth model (src/fiman/models/forecast_flood.py)
 # No report found so far names the neighbourhoods of Pemba that flooded.
 hotspots: []
 rain_points:

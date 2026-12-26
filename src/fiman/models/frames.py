@@ -87,9 +87,9 @@ def write_png(path: Path, code: np.ndarray) -> None:
     path.with_name(path.name + ".aux.xml").unlink(missing_ok=True)
 
 
-def merge(tile_dir: Path, reg: dict, out: Path) -> list[dict]:
-    """Join the domains' frames (frames_*.npz) into one picture per hour; returns what was written."""
-    parts = [np.load(p) for p in sorted(tile_dir.glob("frames_*.npz"))]
+def merge(files: list[Path], reg: dict, out: Path) -> list[dict]:
+    """Join the domains' frames (`files`) into one picture per hour; returns what was written."""
+    parts = [np.load(p) for p in files]
     hours = sorted({int(h) for p in parts for h in p["hours"]})
     out.mkdir(parents=True, exist_ok=True)
     done = []

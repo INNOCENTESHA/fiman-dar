@@ -86,3 +86,13 @@ def test_event_follows_the_rain():
     storm = dry.copy()
     storm[:, 146:154] = 25.0
     assert both(catchment(0), {"a": storm})[1]["e"]["kind"] == "flood"
+
+
+def test_no_all_clear_while_the_depth_model_shows_water():
+    run = ("const F = require(process.argv[1]), quiet = {kind: 'quiet', places: []};"
+           "const at = (n) => F.banner(quiet, 'en', n == null ? null : {buildings: {'>=0.3m': n}});"
+           "console.log(JSON.stringify([at(null), at(24), at(10962)]))")
+    out = subprocess.run(["node", "-e", run, str(LIVE)], capture_output=True, text=True, check=True)
+    none, few, many = json.loads(out.stdout)
+    assert none["tone"] == few["tone"] == "none"
+    assert many["tone"] == "rain" and "11,000 buildings" in many["lines"][0]

@@ -1,14 +1,14 @@
-"""Rain-driven flood forecast around Dar es Salaam (LISFLOOD-FP, rain on grid).
+"""Rain-driven flood forecast around Dar es Salaam and on Unguja and Pemba (LISFLOOD-FP, rain on grid).
 
 Every few hours the hourly rainfall that has fallen over the last two days and the forecast
 for the next three days (Open-Meteo: GFS, ECMWF IFS and DWD ICON) are rained onto the terrain.
 The terrain is cut along ridges, never across a river: each domain (config/flood_domains.geojson,
-from fiman.library.basins) is one or more whole river basins, and all domains run side by side on
-GitHub Actions. Each gets the rain of the weather-model run whose total over it is the middle of
-the three, so one outlier model does not drive the map. What soaks into the ground is taken off
+from fiman.library.basins) is one or more whole river basins, and each island is one domain. All domains run
+side by side on GitHub Actions. Each gets the rain of the weather-model run whose total over it is the middle
+of the three, so one outlier model does not drive the map. What soaks into the ground is taken off
 first, by land cover, soil and the rain of the five days before (SCS curve number, the same as
 fiman.catchments), so the model gets only the water that runs off. The model only runs when rain
-that could cause flooding has fallen or is forecast.
+that could cause flooding has fallen or is forecast, for the mainland and for each island apart.
 
     python -m fiman.models.forecast_flood rain --out rain.json          # fetch + decide
     python -m fiman.models.forecast_flood tile --rain rain.json --tile city --bin lisflood --out out
@@ -49,17 +49,36 @@ def settings() -> dict:
 
 # ---------------------------------------------------------------- pure helpers (tested)
 def domains() -> list[dict]:
-    """Whole river basins that run together: id, resolution, shape, and the box around it with some sea."""
-    from shapely.geometry import shape
+    """Whole river basins that run together: id, region, resolution, shape, and the box around it with sea.
+
+    An island is one domain, from sea to sea, without its porous ground (`sinks`), where rain runs away
+    underground."""
+    from shapely import union_all
+    from shapely.geometry import Polygon, shape
 
     geo = json.loads((config.CONFIG_DIR / "flood_domains.geojson").read_text(encoding="utf-8"))
+    parts = [(config.MAINLAND, p["id"], p["resolution_m"], shape(f["geometry"]), None)
+             for f in geo["features"] for p in [f["properties"]]]
+    for island in config.ISLANDS:
+        land = json.loads((config.web_folder("prone", island) / "region.geojson").read_text(encoding="utf-8"))
+        porous = config.region_settings("basins", island).get("no_streams", [])
+        sinks = union_all([Polygon(ring) for ring in porous])
+        parts.append((island, island, config.load_aoi(island)["flood_resolution_m"],
+                      shape(land["features"][0]["geometry"]).difference(sinks), sinks))
     out = []
-    for f in geo["features"]:
-        g = shape(f["geometry"])
+    for region, name, res, g, sinks in parts:
         w, s, e, n = g.bounds
-        out.append({"id": f["properties"]["id"], "resolution_m": float(f["properties"]["resolution_m"]),
-                    "shape": g, "box": [w - SEA_DEG, s - SEA_DEG, e + SEA_DEG, n + SEA_DEG]})
+        out.append({"id": name, "region": region, "resolution_m": float(res), "shape": g, "sinks": sinks,
+                    "box": [w - SEA_DEG, s - SEA_DEG, e + SEA_DEG, n + SEA_DEG]})
     return out
+
+
+def of_region(rain: dict, region: str) -> dict:
+    """The rain at the points of one region only."""
+    at = [k for k, p in enumerate(rain["points"]) if p.get("region", region) == region]
+    return {**rain, "points": [rain["points"][k] for k in at],
+            **{what: {m: [v[k] for k in at] for m, v in rain[what].items()}
+               for what in ("hourly", "before_mm") if what in rain}}
 
 
 def region_box(doms: list[dict]) -> list[float]:
@@ -158,11 +177,13 @@ def fetch_rain(points: list[dict], past_days: int, forecast_days: int, chunk: in
 
     if event:  # satellite rain where it is published, otherwise ERA5
         day = dt.date.fromisoformat(event)
-        sat = satrain.read([(p["lat"], p["lon"]) for p in points], day - dt.timedelta(days=past_days),
-                           day + dt.timedelta(days=forecast_days - 1))
-        if sat:
-            return {"times": [t.isoformat(timespec="minutes") for t in sat[0]], "points": points,
-                    "hourly": {"cmorph": np.round(sat[1], 3).tolist()}}
+        sat = [satrain.read([(p["lat"], p["lon"]) for p in points if p["region"] == region],
+                            day - dt.timedelta(days=past_days), day + dt.timedelta(days=forecast_days - 1),
+                            config.web_folder("rain", region))
+               for region in dict.fromkeys(p["region"] for p in points)]  # points are in the order of regions
+        if all(sat):
+            return {"times": [t.isoformat(timespec="minutes") for t in sat[0][0]], "points": points,
+                    "hourly": {"cmorph": np.round(np.concatenate([s[1] for s in sat]), 3).tolist()}}
 
     models = ("era5",) if event else MODELS
     if event:
@@ -242,14 +263,14 @@ def load_terrain(domain: list[float], crs: str, res: float):
     return dem, affine, wc
 
 
-def ground_cn(area, box: list[float]) -> dict[float, float]:
+def ground_cn(area, box: list[float], region: str) -> dict[float, float]:
     """Share of a domain's ground by curve number, roofs and paving apart (as in fiman.catchments)."""
     from rasterio.features import geometry_mask
 
     from fiman.catchments import build
 
     dem, tr, cover, soil = build.load(box)
-    cn, sealed, _ = build.curve_numbers(cover, soil, config.load_yaml(config.CONFIG_DIR / "catchments.yaml"))
+    cn, sealed, _ = build.curve_numbers(cover, soil, config.region_settings("catchments", region))
     inside = geometry_mask([area], dem.shape, tr, invert=True) & (dem > -9000)
     values, at = np.unique(cn[inside], return_inverse=True)
     share = np.bincount(at, weights=1 - sealed[inside]) / inside.sum()
@@ -259,14 +280,15 @@ def ground_cn(area, box: list[float]) -> dict[float, float]:
 
 
 def river_cells(shape: tuple[int, int], affine, crs: str) -> np.ndarray:
-    """Cells that the mapped rivers cross (OpenStreetMap: the ten city rivers and the other basins)."""
+    """Cells that the rivers on the map cross: those with a flow estimate, and those of the other basins."""
     from pyproj import Transformer
     from rasterio.features import rasterize
     from shapely import geometry
     from shapely.ops import transform
 
     to_crs = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform
-    files = (config.CONFIG_DIR / "flood_rivers.geojson", config.REPO_ROOT / "web/prone/basin-rivers.geojson")
+    files = (config.CONFIG_DIR / "flood_rivers.geojson",
+             *(config.web_folder("prone", r) / "basin-rivers.geojson" for r in config.REGIONS))
     lines = [transform(to_crs, geometry.shape(f["geometry"])) for p in files
              for f in json.loads(p.read_text(encoding="utf-8"))["features"]]
     return rasterize(lines, out_shape=shape, transform=affine, all_touched=True, dtype="uint8").astype(bool)
@@ -280,9 +302,11 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
 
     cfg = settings()
     lc, fc = cfg["lisflood"], cfg["flood_forecast"]
-    aoi = config.load_aoi("dar_es_salaam")
     doms = domains()
     dom = next(d for d in doms if d["id"] == tile_id)
+    region = dom["region"]
+    aoi = config.load_aoi(region)
+    doms = [d for d in doms if d["region"] == region]
     crs, res = lc["crs"], dom["resolution_m"]
     t0 = time.time()
     dem, affine, wc = load_terrain(dom["box"], crs, res)
@@ -293,6 +317,10 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
     keep = ~sea & geometry_mask([transform(to_crs, dom["shape"])], dem.shape, affine, all_touched=True,
                                 invert=True)
     dem = np.where(np.isfinite(dem), dem, 0.0).astype("float32")
+    if dom["sinks"]:  # water that reaches porous ground is gone, as in the sea
+        sink = ~sea & geometry_mask([transform(to_crs, dom["sinks"])], dem.shape, affine, invert=True)
+        sea, keep = sea | sink, keep & ~sink
+        dem[sink] = 0.0
     dem = np.where(keep | sea, dem, WALL_M).astype("float32")
     dem = lf.open_rivers(dem, sea, river_cells(dem.shape, affine, crs) & keep)
     dem = lf.level_hollows(dem, sea, lc["small_hollow_km2"] * 1e6 / res**2)
@@ -303,9 +331,9 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
     lf.write_asc(run_dir / "dem.asc", dem, xll, yll, res)
     lf.write_asc(run_dir / "n.asc", n.astype("float32"), xll, yll, res)
     (run_dir / "domain.bci").write_text(lf.bci_file(xll, yll, xll + cols * res, yll + rows * res))
-    model, rates, before = domain_rain(rain, dom["shape"])
+    model, rates, before = domain_rain(of_region(rain, region), dom["shape"])
     wet = hy.wetness(before)
-    run = runoff(rates, ground_cn(dom["shape"], dom["box"]), wet)
+    run = runoff(rates, ground_cn(dom["shape"], dom["box"], region), wet)
     (run_dir / "f.rain").write_text(rain_series_file(run))
     run_s, save_s = len(rates) * 3600, int(fc["save_hours"]) * 3600
     par = lf.par_file("f", run_s, 0.0)  # soaking in is already taken off
@@ -454,12 +482,12 @@ def merge_tiles(results: list[dict]) -> dict:
     return {**tot, "timeline": [timeline[k] for k in sorted(timeline)], "hotspots": spots}
 
 
-def districts_table(buildings: list[list[float]], threshold_m: float) -> list[dict]:
+def districts_table(buildings: list[list[float]], threshold_m: float, region: str) -> list[dict]:
     from shapely.geometry import Point
     from shapely.strtree import STRtree
 
     lib = config.load_yaml(config.CONFIG_DIR / "library.yaml")
-    aoi = config.load_aoi("dar_es_salaam")
+    aoi = config.load_aoi(region)
     from fiman.library.__main__ import district_polygons
 
     w, s, e, n = aoi["bbox"]
@@ -480,17 +508,32 @@ def districts_table(buildings: list[list[float]], threshold_m: float) -> list[di
     return sorted([r for r in rows.values() if r["buildings"]], key=lambda r: -r["buildings"])
 
 
-def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
+def region_out(out: Path, region: str) -> Path:
+    """The mainland's results lie in `out` itself, an island's in a folder of its own inside."""
+    return out if region == config.MAINLAND else out / region
+
+
+def tile_files(tile_dir: Path | None, region: str, name: str) -> list[Path]:
+    """The files `name` (with {} for the domain) of one region's domains, as far as they exist."""
+    if not tile_dir:
+        return []
+    paths = [tile_dir / name.format(d["id"]) for d in domains() if d["region"] == region]
+    return sorted(p for p in paths if p.exists())
+
+
+def read_tiles(tile_dir: Path | None, region: str) -> tuple[list[dict], list[dict]]:
+    """Results of one region's domains, and their depth polygons."""
+    results, maps = ([json.loads(p.read_text(encoding="utf-8")) for p in tile_files(tile_dir, region, name)]
+                     for name in ("tile_{}.json", "tile_{}.geojson"))
+    return results, [f for m in maps for f in m["features"]]
+
+
+def merge(rain: dict, tile_dir: Path | None, out: Path, region: str) -> dict:
     cfg = settings()
+    rain, out = of_region(rain, region), region_out(out, region)
     lc, fc = cfg["lisflood"], cfg["flood_forecast"]
     out.mkdir(parents=True, exist_ok=True)
-    results = []
-    if tile_dir and tile_dir.exists():
-        results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(tile_dir.glob("tile_*.json"))]
-    feats = []
-    if tile_dir:
-        for p in sorted(tile_dir.glob("tile_*.geojson")):
-            feats += json.loads(p.read_text(encoding="utf-8"))["features"]
+    results, feats = read_tiles(tile_dir, region)
     if results:
         (out / "max_depth.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}),
                                                encoding="utf-8")
@@ -505,27 +548,30 @@ def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
         "window_end_utc": rain["times"][-1],
         "now_hour": max(0, int((now - start).total_seconds() // 3600)),
         "resolution_m": fc["resolution_m"], "depth_classes_m": lc["depth_classes_m"],
-        "decision": decision,
+        "decision": rain["decision"]["regions"][region],
         "rain": {"times_utc": rain["times"], "region": area_rain(rain)},
         "ran": bool(results),
         "tiles": [{k: r[k] for k in ("tile", "resolution_m", "status", "runtime_s", "rain_model",
                                      "rain_total_mm", "rain_mm_h", "rain_before_mm", "wetness", "runoff_mm",
                                      "flooded_km2", "buildings")} for r in results],
-        "caveat": "Terrain is a 30 m surface model at 60 or 90 m; the Ruvu is not modelled; drains and "
-                  "culverts are missing and the "
-                  "weather models are about 10-25 km apart. Treat depths as indicative.",
+        "caveat": "Terrain is a 30 m surface model at 60 or 90 m; "
+                  + ("the Ruvu is not modelled; " if region == config.MAINLAND else "")
+                  + "drains and culverts are missing and the weather models are about 10-25 km apart. "
+                  "Treat depths as indicative.",
     }
     if rain.get("event"):
         summary.update(event=rain["event"], rain_source="NOAA CMORPH satellite rain"
                        if "cmorph" in rain["hourly"] else "ERA5 (Open-Meteo archive)")
     if results:
-        reg = frames.region(region_box(domains()), float(fc["resolution_m"]))
-        summary["frames"] = {**reg, "hours": frames.merge(tile_dir, reg, out)}
+        box = region_box([d for d in domains() if d["region"] == region])
+        reg = frames.region(box, float(fc["resolution_m"]))
+        pictures = frames.merge(tile_files(tile_dir, region, "frames_{}.npz"), reg, out)
+        summary["frames"] = {**reg, "hours": pictures}
         summary.update(merge_tiles(results))
         summary["file"] = "max_depth.geojson"
         try:
             summary["districts"] = districts_table([b for r in results for b in r["flooded_buildings"]],
-                                                   float(lc["depth_classes_m"][1]))
+                                                   float(lc["depth_classes_m"][1]), region)
         except Exception as exc:  # noqa: BLE001 - Overpass is often busy
             print(f"districts skipped: {exc}", file=sys.stderr)
             summary["districts"] = []
@@ -533,14 +579,14 @@ def merge(rain: dict, decision: dict, tile_dir: Path | None, out: Path) -> dict:
     return summary
 
 
-def merge_storm(rain: dict, tile_dir: Path, out: Path) -> dict:
-    """One storm over all domains, as a scenario of `fiman.models.lisflood.merge`."""
-    results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(tile_dir.glob("tile_*.json"))]
-    missing = {d["id"] for d in domains()} - {r["tile"] for r in results if r["status"] == "ok"}
+def merge_storm(rain: dict, tile_dir: Path, out: Path, region: str) -> dict:
+    """One storm over all domains of a region, as a scenario of `fiman.models.lisflood.merge`."""
+    out = region_out(out, region)
+    results, feats = read_tiles(tile_dir, region)
+    missing = ({d["id"] for d in domains() if d["region"] == region}
+               - {r["tile"] for r in results if r["status"] == "ok"})
     if missing:  # a map with a basin left dry would look like "no flood here"
         raise RuntimeError(f"storm of {rain['storm_mm']} mm: no result for {', '.join(sorted(missing))}")
-    feats = [f for p in sorted(tile_dir.glob("tile_*.geojson"))
-             for f in json.loads(p.read_text(encoding="utf-8"))["features"]]
     name = f"rain_{rain['storm_mm']:.0f}mm"
     total = merge_tiles(results)
     del total["timeline"]
@@ -577,26 +623,33 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--rain", required=True)
     c.add_argument("--dir")
     c.add_argument("--out", required=True)
-    sub.add_parser("tiles", help="print domain ids as JSON")
+    d = sub.add_parser("tiles", help="print domain ids as JSON")
+    d.add_argument("--rain", help="only the domains of regions where this rain is enough to run the model")
     args = p.parse_args(argv)
     cfg = settings()
     fc = cfg["flood_forecast"]
-    aoi = config.load_aoi("dar_es_salaam")
 
     if args.step == "tiles":
-        print(json.dumps([d["id"] for d in domains()]))
+        run = {r: {"run_model": True} for r in config.REGIONS}
+        if args.rain:
+            run = json.loads(Path(args.rain).read_text(encoding="utf-8"))["decision"]["regions"]
+        print(json.dumps([d["id"] for d in domains() if run[d["region"]]["run_model"]]))
     elif args.step == "rain" and args.storm:
         rain = storm_rain(args.storm, cfg["lisflood"])
         Path(args.out).write_text(json.dumps(rain), encoding="utf-8")
     elif args.step == "rain":
-        pts = grid_points(region_box(domains()), float(fc["rain_step_deg"]), aoi.get("exclude_boxes", []))
+        pts = [{**p, "region": r} for r in config.REGIONS for p in
+               grid_points(region_box([d for d in domains() if d["region"] == r]), float(fc["rain_step_deg"]),
+                           config.load_aoi(r).get("exclude_boxes", []))]
         event = str(fc["events"].get(args.event, args.event)) if args.event else None
         rain = fetch_rain(pts, int(fc["past_days"]) + WET_DAYS, int(fc["forecast_days"]), event=event)
         rain = split_before(rain, WET_DAYS * 24)
         rain["event"] = event
-        dec = decide(rain, float(fc["trigger_mm"]))
+        regions = {r: decide(of_region(rain, r), float(fc["trigger_mm"])) for r in config.REGIONS}
         if args.force or args.event:
-            dec["run_model"], dec["forced"] = True, True
+            for one in regions.values():
+                one["run_model"], one["forced"] = True, True
+        dec = {"run_model": any(one["run_model"] for one in regions.values()), "regions": regions}
         rain["decision"] = dec
         Path(args.out).write_text(json.dumps(rain), encoding="utf-8")
         print(json.dumps(dec))
@@ -605,14 +658,25 @@ def main(argv: list[str] | None = None) -> int:
         run_tile(rain, args.tile, Path(args.bin), Path(args.out), Path(args.work), args.max_minutes)
     else:
         rain = json.loads(Path(args.rain).read_text(encoding="utf-8"))
-        if "storm_mm" in rain:
-            for s in merge_storm(rain, Path(args.dir), Path(args.out))["scenarios"]:
-                print(s["name"], s["runtime_s"], "s", s["flooded_km2"], s["buildings"], s["runoff_mm"])
-            return 0
-        s = merge(rain, rain["decision"], Path(args.dir) if args.dir else None, Path(args.out))
-        print(json.dumps({k: s.get(k) for k in ("decision", "ran", "flooded_km2", "buildings")}, indent=1))
-        for h in s.get("hotspots", [])[:8]:
-            print(h["name"], h["max_depth_m"], h.get("peak_time_utc"))
+        failed = 0
+        for region in config.REGIONS:
+            print("==", region)
+            if "storm_mm" in rain:
+                try:
+                    done = merge_storm(rain, Path(args.dir), Path(args.out), region)["scenarios"]
+                except RuntimeError as exc:  # the other regions still publish
+                    print(exc, file=sys.stderr)
+                    failed = 1
+                    continue
+                for s in done:
+                    print(s["name"], s["runtime_s"], "s", s["flooded_km2"], s["buildings"], s["runoff_mm"])
+                continue
+            s = merge(rain, Path(args.dir) if args.dir else None, Path(args.out), region)
+            keys = ("decision", "ran", "flooded_km2", "buildings")
+            print(json.dumps({k: s.get(k) for k in keys}, indent=1))
+            for h in s.get("hotspots", [])[:8]:
+                print(h["name"], h["max_depth_m"], h.get("peak_time_utc"))
+        return failed
     return 0
 
 

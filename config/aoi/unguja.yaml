@@ -1,0 +1,54 @@
+# Unguja (Zanzibar island): the whole island with its islets, up to the sea on every side.
+# The sections `catchments` and `basins` replace the values of the same name in config/catchments.yaml and
+# config/basins.yaml; everything else there holds for the islands too. Sources: docs/islands.md.
+name: unguja
+display_name: Unguja
+island: true
+bbox: [39.10, -6.52, 39.65, -5.68]   # [west, south, east, north]
+# Neighbourhoods named in reports of the floods of 2005, 2015 and 2017 (docs/islands.md), at the OpenStreetMap or
+# Overture point of that name. They are used to compare with the flood-prone map, not to make it.
+hotspots:
+  - {name: Sebleni,        lon: 39.2214, lat: -6.1640}
+  - {name: Nyerere,        lon: 39.2192, lat: -6.1722}
+  - {name: Mwanakwerekwe,  lon: 39.2249, lat: -6.1773}
+  - {name: Chumbuni,       lon: 39.2234, lat: -6.1446}
+  - {name: Karakana,       lon: 39.2197, lat: -6.1475}
+  - {name: "Jang'ombe",    lon: 39.2137, lat: -6.1810}
+  - {name: Kinuni,         lon: 39.2483, lat: -6.1722}
+  - {name: Mpendae,        lon: 39.2052, lat: -6.1816}
+  - {name: Kisauni,        lon: 39.2214, lat: -6.2184}
+  - {name: Bububu,         lon: 39.2204, lat: -6.0989}
+  - {name: Mombasa,        lon: 39.2210, lat: -6.1954}
+  - {name: Fuoni,          lon: 39.2558, lat: -6.1931}
+  - {name: Mwera,          lon: 39.2585, lat: -6.1463}
+rain_points:
+  - {name: Zanzibar Town,  lon: 39.20, lat: -6.16}
+  - {name: Mwera,          lon: 39.26, lat: -6.15}
+  - {name: Mahonda,        lon: 39.26, lat: -5.99}
+  - {name: Mkokotoni,      lon: 39.26, lat: -5.87}
+  - {name: Nungwi,         lon: 39.30, lat: -5.73}
+  - {name: Chwaka,         lon: 39.43, lat: -6.16}
+  - {name: Makunduchi,     lon: 39.55, lat: -6.42}
+catchments:
+  # Named after the river where a report names it, otherwise after a place on it.
+  catchments:
+    - {id: mwera,         name: Mwera,                       lon: 39.2940, lat: -6.2365, name_checked: false}
+    - {id: zingwezingwe,  name: Zingwe-Zingwe,               lon: 39.2051, lat: -5.9454, name_checked: false}
+    - {id: kinyasini,     name: Kinyasini river,             name_sw: "Mto wa Kinyasini", lon: 39.2835, lat: -5.8360, name_checked: false}
+    - {id: bumbwini,      name: Bumbwini river,              name_sw: "Mto wa Bumbwini", lon: 39.2151, lat: -5.9376, name_checked: false}
+    - {id: kisauni,       name: Kisauni river,               name_sw: "Mto wa Kisauni", lon: 39.2221, lat: -6.2529, name_checked: false}
+  local: {}
+  # Rainfall depth-duration-frequency for Zanzibar: 32 years of recorder charts (Chukwani 1931-51, airport 1952-62),
+  # East African Meteorological Department Technical Memorandum 17, table 8. The curve is fitted to its 15 values
+  # for 1, 3 and 6 hours (off by 14% at most), and to 247 mm, the wettest day of the 32 years.
+  idf: {a: 52.16, n: 0.30, k: {5: 1.253, 10: 1.458, 30: 1.769, 50: 1.911, 100: 2.102}}
+basins:
+  terrain_bbox: [39.10, -6.52, 39.65, -5.68]
+  outline_min_km2: 15
+  names: []
+  # The east and south of Unguja are coral rag, porous limestone without streams (Sikat 2011, after Halcrow 1994).
+  # Terrain alone would draw rivers there that do not exist, so that ground counts as "not checked". The line follows
+  # the edge of the coral-rag bush in ESA WorldCover and is approximate.
+  no_streams:
+    - [[39.295, -5.68], [39.300, -5.80], [39.325, -5.90], [39.340, -6.00], [39.360, -6.10], [39.385, -6.19],
+       [39.360, -6.32], [39.360, -6.52], [39.650, -6.52], [39.650, -5.68]]

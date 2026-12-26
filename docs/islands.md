@@ -34,6 +34,11 @@ GloFAS cells are about 5 km wide, too coarse for rivers this short.
   [East African Meteorological Department Technical Memorandum 17](https://edepot.wur.nl/485325), fitted within 14%, with the
   wettest day of the record, 247 mm. No such table was found for Pemba, so it uses the same one.
 
+- **Much is grey.** 58% of Unguja and 28% of Pemba have no river to measure from, and are "not checked". Grey is not "safe".
+- **Satellite water** comes from 383 (Unguja) and 554 (Pemba) Sentinel-1 pictures, October 2015 to December 2026.
+- **Schools and clinics** come from Overture Maps, which lists very few on the islands (1 in the mapped flood ground of
+  Pemba), so their counts under "What if the river rises?" are far too low.
+
 ## How it compares with floods that were reported
 
 The rain-to-flow model was run with satellite rain (NOAA CMORPH) for six floods reported on Unguja

@@ -5,6 +5,7 @@ name: unguja
 display_name: Unguja
 island: true
 bbox: [39.10, -6.52, 39.65, -5.68]   # [west, south, east, north]
+flood_resolution_m: 60   # grid of the flood depth model (src/fiman/models/forecast_flood.py)
 # Neighbourhoods named in reports of the floods of 2005, 2015 and 2017 (docs/islands.md), at the OpenStreetMap or
 # Overture point of that name. They are used to compare with the flood-prone map, not to make it.
 hotspots:

@@ -211,13 +211,13 @@
         proneNote: (n) => `Safu ya mwisho: majibu ya kaya ${n} karibu na mto Msimbazi (Ramani Huria, 2017–2018). Kwingine ramani hii haijalinganishwa na majibu ya wakazi. Rangi ya kijivu haimaanishi salama. Mafuriko ya mifereji iliyoziba hayaonyeshwi.`,
         proneIsland: "Ramani hii haijalinganishwa na majibu ya wakazi wa kisiwa hiki. Rangi ya kijivu haimaanishi salama." +
           (AREA.id === "unguja" ? " Mashariki na kusini mwa Unguja ni mawe ya matumbawe: maji hupenya ardhini na hakuna mito." : "") + " Mafuriko ya mifereji na madimbwi hayaonyeshwi.",
-        islandNote: "Utabiri wa kina cha maji bado haupo kwa visiwa.",
+        islandNote: "Kina cha maji kinakadiriwa kwa magharibi na katikati tu: mashariki na kusini ni mawe ya matumbawe, ambako mvua hupenya ardhini.",
         floodHead: "Maji yaliyoonekana na satelaiti",
         fcHead: "Utabiri wa kina cha maji", dashLink: "Takwimu",
         fcRan: (km2, b, from, to) => `Maji ya kina cha m 0.3 au zaidi kuanzia ${from} hadi ${to}: <b>km² ${km2}</b>` + (b != null ? `, majengo <b>${b.toLocaleString()}</b>` : ""),
         fcSkip: (mm, t) => `Hakuna mvua ya kusababisha mafuriko: mvua kubwa zaidi ya saa 24 ni mm ${mm} (kiwango cha kuendesha modeli ni mm ${t}).`,
         fcSpot: (n, d, w) => `${n}: hadi <b>m ${d}</b>` + (w ? `, kilele ${w}` : ""),
-        fcNote: (w) => `LISFLOOD-FP kwa eneo lote, inaendeshwa kila saa 3 kwa mvua ya Open-Meteo. Imesasishwa ${w}.`,
+        fcNote: (w) => `Modeli ya LISFLOOD-FP, inaendeshwa kila saa 3 kwa mvua ya Open-Meteo. Imesasishwa ${w}.`,
         gaugeHead: "Mito mikuu (makadirio)", gaugeCols: ["Mto", "Sasa", "Kilele"],
         gaugeNote: "Makadirio ya modeli ya GloFAS kwa siku 7 zijazo, si kipimo halisi cha mto.",
         gaugeLevels: { normal: "Kawaida", monitor: "Fuatilia", minor: "Mafuriko madogo", moderate: "Mafuriko ya wastani", major: "Mafuriko makubwa" },
@@ -280,13 +280,13 @@
         proneNote: (n) => `Last column: answers of ${n} households near the Msimbazi (Ramani Huria, 2017–2018). Elsewhere this map has not been checked with residents. Grey does not mean safe. Flooding from blocked drains is not shown.`,
         proneIsland: "This map has not been checked with residents of this island. Grey does not mean safe." +
           (AREA.id === "unguja" ? " The east and south of Unguja are coral rock: rain sinks in and there are no rivers." : "") + " Floods from drains and ponds are not shown.",
-        islandNote: "There is no water depth forecast for the islands yet.",
+        islandNote: "Water depth is worked out for the west and centre only: the east and south are coral rock, where rain sinks in.",
         floodHead: "Water seen by satellite",
         fcHead: "Flood depth forecast", dashLink: "Statistics",
         fcRan: (km2, b, from, to) => `Water 0.3 m deep or more between ${from} and ${to}: <b>${km2} km²</b>` + (b != null ? `, <b>${b.toLocaleString()}</b> buildings` : ""),
         fcSkip: (mm, t) => `No flood-producing rain: the wettest 24 hours is ${mm} mm (the model runs from ${t} mm).`,
         fcSpot: (n, d, w) => `${n}: up to <b>${d} m</b>` + (w ? `, peak ${w}` : ""),
-        fcNote: (w) => `LISFLOOD-FP over the whole region, run every 3 hours on Open-Meteo rain. Updated ${w}.`,
+        fcNote: (w) => `LISFLOOD-FP model, run every 3 hours on Open-Meteo rain. Updated ${w}.`,
         gaugeHead: "Main rivers (estimates)", gaugeCols: ["River", "Now", "Peak"],
         gaugeNote: "Estimates from the GloFAS model for the next 7 days, not readings from the river.",
         gaugeLevels: { normal: "Normal", monitor: "Monitor", minor: "Minor flooding", moderate: "Moderate flooding", major: "Major flooding" },
@@ -344,7 +344,7 @@
       document.title = `FIMAN: ${t.title}`;
       $("areas").innerHTML = FimanLive.areaSwitch("index.html", lang);
       $("dashLink").href = FimanLive.areaLink("dashboard.html", AREA.id);
-      $("islandNote").hidden = !AREA.island;
+      $("islandNote").hidden = AREA.id !== "unguja";
       $("islandNote").textContent = t.islandNote;
       [$("notice").children[0].textContent, $("notice").children[1].textContent] = FimanLive.notice(lang);
       if (forecast) {
@@ -728,8 +728,9 @@
       $("fcNote").textContent = t.fcNote(new Date(fcast.generated_at).toLocaleString(lang === "sw" ? "sw-TZ" : "en-GB",
         { timeZone: "Africa/Dar_es_Salaam", dateStyle: "medium", timeStyle: "short" }));
     }
+    const sub = AREA.island ? `/${AREA.id}` : ""; // an island's results of the flood model lie in a folder of their own
     const mainland = (url) => AREA.island ? new Promise(() => {}) : getJson(url); // not made for the islands yet
-    mainland("data/flood_forecast/summary.json").then((data) => {
+    getJson(`data/flood_forecast${sub}/summary.json`).then((data) => {
       fcast = data;
       renderForecast();
       openFlood();
@@ -741,8 +742,8 @@
       if (player) { player.remove(); player = null; restyle(); }
       if (maxLayer) { groups.depth.removeLayer(maxLayer); maxLayer = null; }
       renderFlood(); renderLegend();
-      if (!map || AREA.island || (past && !key) || (!past && !fcast)) return; // not made for the islands yet
-      const base = past ? `data/flood_events/${key}` : "data/flood_forecast";
+      if (!map || (past && !key) || (!past && !fcast)) return;
+      const base = past ? `data/flood_events/${key}${sub}` : `data/flood_forecast${sub}`;
       try {
         const sum = past ? await getJson(`${base}/summary.json`) : fcast;
         if (run !== floodRun) return;
@@ -824,14 +825,14 @@
       modelPick = i;
       renderModel();
       if (!map || !model) return;
-      const geo = await getJson(`data/model/${model.scenarios[i].file}`);
+      const geo = await getJson(`data/model${sub}/${model.scenarios[i].file}`);
       groups.model.clearLayers();
       L.geoJSON(geo, { style: (f) => ({ stroke: false, fillOpacity: 0.6,
         fillColor: depthColour[Math.min(f.properties.class, depthColour.length) - 1] }) })
         .bindTooltip((l) => `${T[lang].depth}: ${l.feature.properties.min_m}` +
           (l.feature.properties.max_m ? `–${l.feature.properties.max_m}` : "+")).addTo(groups.model);
     }
-    mainland("data/model/model.json").then((data) => {
+    getJson(`data/model${sub}/model.json`).then((data) => {
       model = data;
       if (!model.scenarios || !model.scenarios.length) return;
       $("modelBox").hidden = false;

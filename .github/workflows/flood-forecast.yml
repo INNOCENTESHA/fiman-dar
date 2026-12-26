@@ -54,7 +54,7 @@ jobs:
           if [ "$FORCE" = "true" ]; then args="--force"; fi
           python -m fiman.models.forecast_flood rain --out rain.json $args | tee decision.json
           echo "run_model=$(python -c 'import json; print(str(json.load(open("decision.json"))["run_model"]).lower())')" >> "$GITHUB_OUTPUT"
-          echo "tiles=$(python -m fiman.models.forecast_flood tiles)" >> "$GITHUB_OUTPUT"
+          echo "tiles=$(python -m fiman.models.forecast_flood tiles --rain rain.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: rain

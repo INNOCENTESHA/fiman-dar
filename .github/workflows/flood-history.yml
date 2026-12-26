@@ -10,6 +10,7 @@ on:
   schedule:
     - cron: "20 1 5 7 *"
   push:
+    branches: [main]
     paths: [src/fiman/flood_mapping/history.py, .github/workflows/flood-history.yml]
 permissions:
   contents: read

@@ -342,6 +342,8 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
     (run_dir / "domain.bci").write_text(lf.bci_file(xll, yll, xll + cols * res, yll + rows * res))
     model, rates, before = domain_rain(of_region(rain, region), dom["shape"])
     wet = hy.wetness(before)
+    if dom["porous"]:  # its openings do not fill up in a wet week, as the pores of soil do
+        wet = min(wet, 0.0)
     run = runoff(rates, ground_cn(dom["shape"], dom["box"], region, dom["porous"]), wet)
     (run_dir / "f.rain").write_text(rain_series_file(run))
     run_s, save_s = len(rates) * 3600, int(fc["save_hours"]) * 3600

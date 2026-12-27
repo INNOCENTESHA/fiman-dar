@@ -29,8 +29,8 @@ GloFAS cells are about 5 km wide, too coarse for rivers this short.
   exist, so this ground is grey, "not checked". The line follows the coral-rock bush in ESA WorldCover and is approximate.
 - **Depth model.** Pemba runs as one piece and Unguja as two: the west and centre, and the coral rock. An island runs when
   some place on it gets 10 mm or more in 24 hours. On the coral rock the ground takes in water like the most open soils
-  (hydrologic group A), whatever the soil map says: of a storm of 160 mm, 21 mm runs off there and 94 mm in the west. That
-  is an assumption; no measured infiltration was found for this rock. Water that crosses the line between the
+  (hydrologic group A), whatever the soil map says: of a storm of 160 mm, 21 mm runs off there and 94 mm in the west. Rain of
+  the days before does not make it shed more. Both are assumptions; no measured infiltration was found for this rock. Water that crosses the line between the
   two pieces is taken as gone.
   As on the mainland, the rivers drawn on the map are first opened through false dams in the terrain. Here most of them are
   traced from that same terrain, not mapped.
@@ -74,6 +74,10 @@ The depth model was checked with the same 13 names. In a storm of 160 mm in 24 h
 within 250 m of their name point; so does 39% of all built-up ground in and around the town. For water 1 m or deeper it is 4
 of 13 and 13%. That is better than chance, but 13 places are too few to be sure. No measured depth or outline of
 a flood on either island was found, so the depths themselves are unchecked.
+
+One radar picture hints that modelled water stays too long, or is too much: on 1 May 2024, five days after the end of the April
+replay, Sentinel-1 saw 0.4 km² of flood water on all of Unguja. Radar misses water under trees and between houses, and
+there was no picture on the days of the rain, so this does not settle it.
 
 The largest modelled ponds on Unguja lie beside the coral rock, for example 1.7 km² near 39.32 E, 5.93 S in the replay of April
 2024. Rain may sink in there too, because the edge of the coral rock is approximate, so they are probably too large.

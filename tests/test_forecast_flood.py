@@ -11,7 +11,7 @@ box = pytest.importorskip("shapely.geometry").box
 
 def test_domains_are_whole_basins_that_do_not_overlap():
     doms = ff.domains()
-    assert len({d["id"] for d in doms}) == len(doms) == 8 + 2
+    assert len({d["id"] for d in doms}) == len(doms) == 8 + 3
     area = sum(d["shape"].area for d in doms)
     from shapely import union_all
 
@@ -109,15 +109,21 @@ def test_a_storm_without_every_basin_is_not_published(tmp_path):
         ff.merge_storm(rain, tmp_path, tmp_path / "out", "unguja")
 
 
-def test_an_island_is_one_domain_without_its_porous_ground():
+def test_porous_ground_of_an_island_is_a_domain_of_its_own():
     from shapely.geometry import Point
 
     doms = {d["id"]: d for d in ff.domains()}
     u = doms["unguja"]
     assert u["region"] == "unguja" and u["shape"].contains(Point(39.24, -6.15))
     chwaka = Point(39.43, -6.20)  # coral rock
-    assert not u["shape"].contains(chwaka) and u["sinks"].contains(chwaka)
-    assert not doms["pemba"]["sinks"] and doms["city"]["sinks"] is None
+    rock = doms["unguja-coral"]
+    assert not u["shape"].contains(chwaka) and rock["shape"].contains(chwaka) and rock["region"] == "unguja"
+    assert rock["porous"] and not u["porous"] and rock["beyond"].equals(u["shape"])
+    whole = json.loads((ff.config.web_folder("prone", "unguja") / "region.geojson").read_text())
+    from shapely.geometry import shape
+
+    assert u["shape"].area + rock["shape"].area == pytest.approx(shape(whole["features"][0]["geometry"]).area)
+    assert not doms["pemba"]["beyond"] and doms["city"]["beyond"] is None
 
 
 def test_every_region_decides_and_runs_on_its_own_rain(tmp_path, capsys):

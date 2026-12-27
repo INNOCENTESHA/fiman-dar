@@ -12,7 +12,7 @@ are those of the mainland unless this page says otherwise.
 | River flow from live rain ([method](catchment-response.md)) | 5 rivers, 325 km² | 10 rivers, 368 km² |
 | Flood-prone areas ([method](flood-prone.md)) | west and centre; the rest is "not checked" | whole island |
 | "What if the river rises?", rain forecast, newest satellite water, past rain | yes | yes |
-| Water depth forecast, replays and "What if heavy rain falls?" (LISFLOOD-FP, [method](flood-player.md)) | west and centre, 60 m grid | whole island, 60 m grid |
+| Water depth forecast, replays and "What if heavy rain falls?" (LISFLOOD-FP, [method](flood-player.md)) | whole island, 60 m grid; less certain on the coral rock | whole island, 60 m grid |
 | Main-river gauges (GloFAS), Wflow | no | no |
 | Public alerts | no: thresholds for the islands have not been agreed with anyone | no |
 
@@ -27,8 +27,11 @@ GloFAS cells are about 5 km wide, too coarse for rivers this short.
 - **Coral rock.** The east and south of Unguja are porous limestone "with no streams"
   ([Sikat 2011](https://www.itc.nl/library/papers_2011/msc/wrem/sikat.pdf)). A terrain model draws rivers there that do not
   exist, so this ground is grey, "not checked". The line follows the coral-rock bush in ESA WorldCover and is approximate.
-- **Depth model.** Each island runs as one piece, from sea to sea, on its own rain: it runs when some place on that island
-  gets 10 mm or more in 24 hours. Water that reaches the coral rock of Unguja is taken as gone, so no depth is given there.
+- **Depth model.** Pemba runs as one piece and Unguja as two: the west and centre, and the coral rock. An island runs when
+  some place on it gets 10 mm or more in 24 hours. On the coral rock the ground takes in water like the most open soils
+  (hydrologic group A), whatever the soil map says: of a storm of 160 mm, 21 mm runs off there and 94 mm in the west. That
+  is an assumption; no measured infiltration was found for this rock. Water that crosses the line between the
+  two pieces is taken as gone.
   As on the mainland, the rivers drawn on the map are first opened through false dams in the terrain. Here most of them are
   traced from that same terrain, not mapped.
 - **Sinking streams.** The Mwera, the largest stream, and several in the middle of Unguja sink into the ground. The model

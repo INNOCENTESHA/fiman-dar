@@ -68,6 +68,15 @@
     .legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
     .legend .ramp { display: flex; margin-top: 3px; }
     .legend .ramp span { flex: 1; text-align: center; font-size: 11px; padding: 1px 0; }
+    .locate button { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border: 0; border-radius: 4px; background: #fff; color: #0b4fa8;
+                     font: 600 13px system-ui, sans-serif; cursor: pointer; }
+    .locate button.on { background: #0b4fa8; color: #fff; }
+    #map.picking { cursor: crosshair; }
+    #place { border: 2px solid #0b4fa8; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+    #place h2 { font-size: 15px; margin: 0; }
+    #place dl { margin: 8px 0; font-size: 13px; line-height: 1.4; }
+    #place dt { color: #4a5866; font-size: 12px; margin-top: 7px; }
+    #place dd { margin: 0; }
     #floodBox { border: 1px solid #e0e6eb; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
     #floodTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
     #floodTop .choices { margin: 0; }
@@ -103,6 +112,8 @@
     <nav id="areas" class="areas"></nav>
     <p id="notice" role="note"><b></b> <span></span></p>
     <div id="event" class="wait" role="status"></div>
+    <!-- One spot: the visitor's position or a place touched on the map (place.js). -->
+    <section id="place" aria-live="polite" hidden></section>
     <p class="muted"><span class="live-dot off" id="liveDot"></span><span id="liveAge"></span> <span id="satLine"></span></p>
     <div id="replay" class="choices"></div>
     <!-- The flood model played over time: extent, depth, speed and danger. -->
@@ -178,6 +189,7 @@
   <script src="config.js"></script>
   <script src="live.js"></script>
   <script src="flood.js"></script>
+  <script src="place.js"></script>
   <script>
     const { AREA, file } = FimanLive;
     const T = {
@@ -194,6 +206,23 @@
           notePast: { satellite: "Mvua ya tarehe hii ni ya setilaiti (NOAA CMORPH).", era5: "Mvua ya tarehe hii ni ya ERA5, ambayo mara nyingi hupunguza mvua kubwa za ghafla." } },
         title: `Mafuriko ${AREA.name}`,
         floodNow: "Sasa",
+        place: { btn: "Eneo langu", mine: "Eneo lako", chosen: "Eneo ulilochagua", exact: (m) => `Usahihi: takriban m ${m}.`,
+          asking: "Inatafuta mahali ulipo. Ruhusu kivinjari kutumia eneo lako kikiuliza.",
+          denied: "Kivinjari hakijaruhusiwa kutumia eneo lako. Unaweza kuruhusu kwenye mipangilio ya kivinjari.",
+          failed: "Mahali ulipo hapakupatikana.",
+          vague: (km) => `Kifaa chako kinajua mahali ulipo kwa takriban km ${km} tu, haitoshi kueleza mtaa mmoja.`,
+          touch: "Gusa eneo lako kwenye ramani.", outside: "Mahali hapa pako nje ya eneo la ramani hii.",
+          other: (n) => `Mahali hapa pako kwenye ramani ya ${n}.`, open: (n) => `Fungua ${n}`, pick: "Chagua mahali kwenye ramani", close: "Funga",
+          around: (m) => `ndani ya m ${m}`, prone: "Hatari ya mafuriko kwa ujumla",
+          noMark: "Hakuna alama ya hatari kwenye ramani. Hii haimaanishi ni salama.", noCover: "Ramani haijafika hapa.",
+          depth: "Utabiri wa kina cha maji", upTo: (a, b, w) => `Hadi <b>${b ? `m ${a}–${b}` : `zaidi ya m ${a}`}</b>, kabla ya ${w}`,
+          noDepth: (w) => `Modeli haionyeshi maji ya m 0.3 au zaidi kabla ya ${w}.`, light: "Mvua ni ndogo, modeli ya mafuriko haikuendeshwa.",
+          noModel: "Modeli ya kina cha maji haijafika hapa.", river: "Mto", noFlow: "Hakuna makadirio ya mtiririko wa mto hapa.",
+          flow: (now, peak, when) => `sasa m³/s ${now}, kilele m³/s ${peak} (${when})`,
+          rain: "Mvua", rainText: (a, b) => `Saa 24 zilizopita: <b>mm ${a}</b>. Saa 24 zenye mvua nyingi zaidi katika siku 3 zijazo: <b>mm ${b}</b>.`,
+          past: "Unaangalia tukio lililopita. Chagua “Sasa hivi” kuona mto, mvua na utabiri wa sasa wa eneo hili.",
+          wait: "Inapakia…", note: "Makadirio ya modeli. Mafuriko ya mifereji iliyoziba hayaonyeshwi.",
+          privacy: "Mahali ulipo hapahifadhiwi wala kutumwa kwa FIMAN." },
         fl: { title: "Maji ya mafuriko", modes: { depth: "Kina", speed: "Kasi", danger: "Hatari" }, play: "Cheza", pause: "Simamisha",
           when: (w, km2) => `<b>${w}</b>: maji yamefunika km² ${km2}`, now: "Sasa",
           none: "Mvua iliyopo ni ndogo, hakuna mafuriko ya kuonyesha. Chagua Aprili 2024 au Hidaya 2024 hapo juu kuona mafuriko yaliyopita.",
@@ -263,6 +292,23 @@
           notePast: { satellite: "Rain for this date comes from satellites (NOAA CMORPH).", era5: "Rain for this date comes from ERA5, which often understates short, heavy bursts." } },
         title: `${AREA.name} floods`,
         floodNow: "Now",
+        place: { btn: "My location", mine: "Your location", chosen: "The place you chose", exact: (m) => `Accurate to about ${m} m.`,
+          asking: "Finding where you are. Allow the browser to use your location if it asks.",
+          denied: "The browser is not allowed to use your location. You can allow it in the browser settings.",
+          failed: "Your location could not be found.",
+          vague: (km) => `Your device only knows where you are to about ${km} km, which is not enough to describe one neighbourhood.`,
+          touch: "Touch your area on the map.", outside: "This place is outside the area this map covers.",
+          other: (n) => `This place is on the ${n} map.`, open: (n) => `Open ${n}`, pick: "Choose a place on the map", close: "Close",
+          around: (m) => `within ${m} m`, prone: "Flood risk in general",
+          noMark: "No risk is marked on the map here. That does not mean it is safe.", noCover: "The map does not reach here.",
+          depth: "Water depth forecast", upTo: (a, b, w) => `Up to <b>${b ? `${a}–${b} m` : `more than ${a} m`}</b>, before ${w}`,
+          noDepth: (w) => `The model shows no water of 0.3 m or more before ${w}.`, light: "The rain is light, so the flood model was not run.",
+          noModel: "The water depth model does not reach here.", river: "River", noFlow: "There is no river flow estimate here.",
+          flow: (now, peak, when) => `now ${now} m³/s, peak ${peak} m³/s (${when})`,
+          rain: "Rain", rainText: (a, b) => `Last 24 hours: <b>${a} mm</b>. Wettest 24 hours of the next 3 days: <b>${b} mm</b>.`,
+          past: "You are looking at a past event. Choose “Live” to see the river, rain and forecast here now.",
+          wait: "Loading…", note: "Model estimates. Flooding from blocked drains is not shown.",
+          privacy: "Your location is not saved or sent to FIMAN." },
         fl: { title: "Flood water", modes: { depth: "Depth", speed: "Speed", danger: "Danger" }, play: "Play", pause: "Pause",
           when: (w, km2) => `<b>${w}</b>: water covers ${km2} km²`, now: "Now",
           none: "The rain is too light to flood, so there is nothing to show. Choose April 2024 or Hidaya 2024 above to see a past flood.",
@@ -328,7 +374,9 @@
     let map = null, fcast = null, player = null, maxLayer = null, floodRun = 0;
     // Live section state: catchments, latest result, satellite picture, chosen catchment and moment.
     let cats = null, live = null, sat = null, liveError = false, livePick = null, shown = null, past = null, liveRun = 0;
-    let catchLayer = null, riverLayer = null, satLayer = null;
+    let catchLayer = null, riverLayer = null, satLayer = null, catchGeo = null;
+    // One spot (place.js): where it is, what was found there, a message instead, and whether the next touch on the map sets it.
+    let place = null, facts = {}, placeWord = null, picking = false, placeLayer = null, placeRun = 0, locateBtn = null;
     const EVENTS = { apr: Date.UTC(2024, 3, 23, 18), hid: Date.UTC(2024, 4, 4, 9) };
     const depthColour = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"];
     const gaugeColour = { normal: "#27ae60", monitor: "#2f6fd9", minor: "#f2c94c", moderate: "#f2994a", major: "#eb5757" };
@@ -368,6 +416,7 @@
       renderFlood();
       renderLive();
       renderLegend();
+      renderPlace();
     }
 
     $("lang").onclick = () => {
@@ -521,6 +570,7 @@
       restyle();
       drawUnits();
       drawRain();
+      renderPlace();
     }
     function showOnMap(layer) {
       const wide = window.innerWidth > 600; // keep it clear of the panel
@@ -685,11 +735,12 @@
       refreshLive();
       if (!map) return;
       const geo = await getJson(file("data/catchments/catchments.geojson"));
+      catchGeo = geo;
       // the inner catchment (upper Msimbazi) goes last, so it can still be clicked
       geo.features.sort((a, b) => !!a.properties.part_of - !!b.properties.part_of);
       catchLayer = L.geoJSON(geo, { style: catchStyle }).addTo(groups.catch).bringToBack();
       renderLegend();
-      getJson(file("data/catchments/units.geojson")).then((d) => { unitGeo = d; drawUnits(); drawRain(); })
+      getJson(file("data/catchments/units.geojson")).then((d) => { unitGeo = d; drawUnits(); drawRain(); describePlace(); })
         .catch((err) => console.error("sub-catchments unavailable", err));
       getJson(file("data/catchments/rivers.geojson")).then((rivers) => {
         const own = { ...rivers, features: rivers.features.filter((f) => f.properties.catchment) };
@@ -702,14 +753,15 @@
         L.geoJSON(basins, { style: { color: OUTLINE_COLOUR, weight: 1.5, dashArray: "6 4", fillOpacity: 0.03 } })
           .bindTooltip((l) => T[lang].basin(l.feature.properties), { sticky: true }).addTo(groups.catch).bringToBack();
       }).catch((err) => console.error("basins unavailable", err));
-      showOnMap(everything());
+      if (!place) showOnMap(everything());
+      describePlace();
       map.on("zoomend", drawUnits);
       catchLayer.bindTooltip((l) => {
         const t = T[lang].live, r = live && live.catchments.find((c) => c.id === l.feature.properties.id);
         return `<b>${esc(nameOf(l.feature.properties, lang))}</b>` + (r ? `<br>${t.rain24} (${t.rainUnit}): ${r.last_24h_mm.toFixed(1)}<br>${t.flowNow}: ${flowText(r.now_m3s)} m³/s` +
           `<br>${t.peak}: ${flowText(r.peak_m3s)} m³/s, ${esc(peakWhen(r))}` : "");
       }, { sticky: true });
-      catchLayer.on("click", (ev) => { if (!(player && on.depth && player.at(ev.latlng))) choose(ev.layer.feature.properties.id); });
+      catchLayer.on("click", (ev) => { if (!picking && !(player && on.depth && player.at(ev.latlng))) choose(ev.layer.feature.properties.id); });
     }).catch((err) => { console.error("catchments unavailable", err); liveError = true; renderLive(); });
 
     // Rain-driven flood forecast for the whole region (main flood layer).
@@ -733,6 +785,7 @@
     getJson(`data/flood_forecast${sub}/summary.json`).then((data) => {
       fcast = data;
       renderForecast();
+      describePlace();
       openFlood();
     }).catch((err) => console.error("flood forecast unavailable", err));
 
@@ -805,6 +858,7 @@
     $("nowBtn").onclick = () => goNow().catch(console.error);
     $("floodTime").oninput = (ev) => { player.playing = false; player.follow = false; player.show(Number(ev.target.value)).catch(console.error); };
     if (map) map.on("click", (ev) => {
+      if (picking) return setPlace({ lat: ev.latlng.lat, lon: ev.latlng.lng, accuracy: 0, mine: false });
       const w = player && on.depth && player.at(ev.latlng), t = T[lang].fl;
       if (w) L.popup().setLatLng(ev.latlng).setContent(t.tip(w.depth.toFixed(1), w.speed.toFixed(1), t.bins.danger[w.danger - 1])).openOn(map);
     });
@@ -881,7 +935,7 @@
       prone.pictures.forEach((p) => L.imageOverlay(file(`prone/${p.file}`), p.bounds, { opacity: 0.65, className: "crisp",
         attribution: prone.survey ? "Climate Risk Database (CC BY 4.0), Copernicus" : "Copernicus" }).addTo(groups.prone));
     }
-    getJson(file("prone/prone.json")).then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); renderLegend(); })
+    getJson(file("prone/prone.json")).then((data) => { prone = data; $("proneBox").hidden = false; renderProne(); renderLegend(); describePlace(); })
       .catch((err) => console.error("flood-prone areas unavailable", err));
 
     // "What if" inundation library (like the NC FIMAN stage map libraries).
@@ -947,6 +1001,133 @@
       renderStage();
       renderLegend();
     }).catch((err) => console.error("library unavailable", err));
+
+    // ---------- One spot: the visitor's position, or a place touched on the map. The position stays in this page.
+    if (map) {
+      const control = L.control({ position: "topright" });
+      control.onAdd = () => {
+        const el = L.DomUtil.create("div", "leaflet-bar locate");
+        el.innerHTML = `<button type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">` +
+          `<circle cx="8" cy="8" r="4.5"/><path d="M8 0v3.5M8 12.5V16M0 8h3.5M12.5 8H16"/></svg><span></span></button>`;
+        L.DomEvent.disableClickPropagation(el);
+        locateBtn = el.firstChild;
+        locateBtn.onclick = locate;
+        return el;
+      };
+      control.addTo(map);
+      placeLayer = L.layerGroup().addTo(map);
+      renderPlace();
+    }
+    function setPicking(yes) { picking = yes; map.getContainer().classList.toggle("picking", yes); }
+    function clearPlace() {
+      placeRun++; place = placeWord = null; facts = {};
+      placeLayer.clearLayers(); setPicking(false); renderPlace();
+    }
+    function locate() {
+      clearPlace();
+      const run = placeRun, fail = (word) => { if (run === placeRun) { placeWord = word; setPicking(true); renderPlace(true); } };
+      if (!navigator.geolocation) return fail("failed");
+      placeWord = "asking";
+      renderPlace(true);
+      navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+        if (run === placeRun) setPlace({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, mine: true });
+      }, (err) => fail(err.code === 1 ? "denied" : "failed"), { enableHighAccuracy: true, timeout: 20e3, maximumAge: 60e3 });
+    }
+    function setPlace(p) {
+      clearPlace();
+      place = { ...p, area: FimanPlace.areaAt(FimanLive.AREAS, p.lat, p.lon), vague: p.accuracy > FimanPlace.VAGUE_M, metres: FimanPlace.reach(p.accuracy) };
+      if (place.area === AREA.id) {
+        const at = [p.lat, p.lon];
+        L.circle(at, { radius: place.vague ? p.accuracy : place.metres, color: "#d6006c", weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(placeLayer);
+        if (!place.vague) L.circleMarker(at, { radius: 7, color: "#fff", weight: 3, fillColor: "#d6006c", fillOpacity: 1, interactive: false }).addTo(placeLayer);
+        const wide = Math.max(1500, 3 * (place.vague ? p.accuracy : place.metres));
+        if (p.mine) showOnMap({ getBounds: () => L.latLng(at).toBounds(wide) });
+      }
+      if (place.vague || !place.area) setPicking(true);
+      renderPlace(true);
+      describePlace();
+    }
+    // Looks the spot up in every file that has arrived; called again when another one does.
+    const keep = {}, once = (key, get) => keep[key] || (keep[key] = get().catch((err) => { delete keep[key]; throw err; }));
+    async function pronePixels(p) {
+      const img = new Image();
+      img.src = file(`prone/${p.file}`);
+      await img.decode();
+      const c = document.createElement("canvas"), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight, g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      return { px: g.getImageData(0, 0, w, h).data, w, h };
+    }
+    function describePlace() {
+      if (!place || place.vague || place.area !== AREA.id) return;
+      const run = placeRun, { lat, lon, metres } = place, F = FimanPlace;
+      const find = (key, get) => get().then((v) => { if (run === placeRun) { facts[key] = v; renderPlace(); } })
+        .catch((err) => { console.error(`${key} unavailable here`, err); if (run === placeRun) { facts[key] = "failed"; renderPlace(); } });
+      const basins = () => once("basins", () => getJson(file("prone/basins.geojson")));
+      const region = () => once("region", () => getJson(file("prone/region.geojson")));
+      const covered = async () => (await region()).features.some((f) => F.inside(f.geometry, lat, lon));
+      if (prone && facts.prone == null) find("prone", async () => {
+        const has = prone.pictures.filter(({ bounds: [[s, w], [n, e]] }) => lat >= s && lat <= n && lon >= w && lon <= e);
+        const k = F.worst(await Promise.all(has.map(async (p) => {
+          const { px, w, h } = await once(p.file, () => pronePixels(p));
+          return F.proneClass(px, w, h, p.bounds, prone.colours, lat, lon, metres);
+        })));
+        return { k, covered: k > 0 || await covered() };
+      });
+      if (fcast && facts.depth == null) find("depth", async () => {
+        const ruvu = F.catchmentAt(await basins(), lat, lon); // the Ruvu is not in the depth model
+        if (!await covered() || (ruvu && ruvu.id === "ruvu")) return { none: "noModel" };
+        if (!fcast.ran || !fcast.file) return { none: "light" };
+        const geo = await once("depth", () => getJson(`data/flood_forecast${sub}/${fcast.file}`));
+        return { water: F.deepest(geo, lat, lon, metres) };
+      });
+      if (catchGeo && unitGeo && !facts.river) {
+        const c = F.catchmentAt(catchGeo, lat, lon);
+        const u = c && unitGeo.features.find((f) => f.properties.catchment === c.id && F.inside(f.geometry, lat, lon));
+        facts.river = { id: c && c.id, unit: u && u.properties.unit };
+        renderPlace();
+      }
+    }
+    function renderPlace(jump) {
+      const el = $("place"), t = T[lang].place;
+      if (locateBtn) { locateBtn.querySelector("span").textContent = t.btn; locateBtn.classList.toggle("on", !!(place && place.mine)); }
+      el.hidden = !place && !placeWord;
+      if (el.hidden) { el.innerHTML = ""; return; }
+      const button = (k) => `<button data-do="${k}"${k === "pick" && picking ? ' class="on"' : ""}>${t[k]}</button>`;
+      const title = place && !place.mine ? t.chosen : t.mine, touch = picking ? ` <b>${t.touch}</b>` : "";
+      let body = "";
+      if (placeWord) body = `<p>${t[placeWord]}${touch}</p>`;
+      else if (!place.area) body = `<p>${t.outside}${touch}</p>`;
+      else if (place.area !== AREA.id) {
+        const name = place.area === "mainland" ? { sw: "Tanzania Bara", en: "Mainland" }[lang] : FimanLive.AREAS[place.area].name;
+        body = `<p>${t.other(name)} <a href="${FimanLive.areaLink("index.html", place.area)}${place.mine ? "#me" : ""}">${t.open(name)}</a></p>`;
+      } else if (place.vague) body = `<p>${t.vague(Math.round(place.accuracy / 1000))}${touch}</p>`;
+      else body = placeFacts(t) + (picking ? `<p>${touch}</p>` : "");
+      el.innerHTML = `<h2>${title}</h2>${body}<div class="choices">${placeWord === "asking" ? "" : button("pick")}${button("close")}</div>` +
+        (placeWord || !place.mine ? "" : `<p class="muted">${t.privacy}</p>`);
+      el.querySelectorAll("button").forEach((b) => {
+        b.onclick = () => { if (b.dataset.do === "close") clearPlace(); else { setPicking(!picking); renderPlace(); } };
+      });
+      if (jump) el.scrollIntoView({ block: "nearest" });
+    }
+    function placeFacts(t) {
+      const all = T[lang], rows = [], near = `<span class="muted">(${t.around(place.metres)})</span>`, { prone: p, depth: d, river: r } = facts;
+      const dot = (c) => `<i class="lv" style="background:${c}"></i>`, add = (head, text) => rows.push(`<dt>${head}</dt><dd>${text}</dd>`);
+      const state = (f, show) => f === "failed" ? all.unavailable : f ? show() : t.wait;
+      add(`${t.prone} ${near}`, state(p, () => p.k ? `${dot(prone.colours[p.k - 1])}<b>${all.proneClass[p.k]}</b>` : p.covered ? t.noMark : t.noCover));
+      if (past) return `<p class="muted">${place.mine ? t.exact(Math.round(place.accuracy)) : ""}</p><dl>${rows.join("")}</dl><p>${t.past}</p>`;
+      const until = fcast && fcast.window_end_utc ? esc(dt(fcast.window_end_utc)) : "";
+      add(`${t.depth} ${near}`, state(d, () => d.none ? t[d.none] : d.water ? t.upTo(d.water.min_m, d.water.max_m, until) : t.noDepth(until)));
+      const c = live && r && live.catchments.find((x) => x.id === r.id), lv = (c && c.level) || "none";
+      if (r && !r.id) add(t.river, t.noFlow);
+      else add(t.river, !live && liveError ? all.unavailable : !c ? t.wait : `${dot(levelColour[lv])}<b>${esc(nameOf(c, lang))}: ${lv === "none" ? all.lg.calm : all.levels[lv]}</b><br>` +
+        t.flow(flowText(c.now_m3s), flowText(c.peak_m3s), esc(peakWhen(c))));
+      if (c && r.unit) add(t.rain, t.rainText(c.unit_24h_mm[r.unit - 1].toFixed(0), c.unit_max_24h_mm[r.unit - 1].toFixed(0)));
+      return `<p class="muted">${place.mine ? t.exact(Math.round(place.accuracy)) : ""}</p><dl>${rows.join("")}</dl><p class="muted">${t.note}</p>`;
+    }
+    if (map && location.hash === "#me") { // sent here from the view of another area
+      history.replaceState(null, "", location.pathname + location.search);
+      locate();
+    }
   </script>
 </body>
 </html>

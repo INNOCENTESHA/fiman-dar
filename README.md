@@ -29,6 +29,7 @@ lives on anyone's personal computer.
 | Sensor data endpoint | Supabase Edge Function | ✅ (needs project) |
 | Public map (Swahili/English) with live rainfall forecast, refreshed every 3 hours | Leaflet + OpenStreetMap on GitHub Pages | ✅ |
 | Resident sign-up and flood reports by USSD | Supabase Edge Function + Africa's Talking | ✅ (needs accounts) |
+| **My location**: flood risk, water depth forecast, river and rain at the visitor's position or a place they touch; the position stays in the browser ([details](docs/my-location.md)) | Browser (`web/place.js`) | ✅ |
 | "What if" inundation library (8 water levels, 0.5 to 5 m) with flooded buildings, roads, schools and clinics from OpenStreetMap, like NC FIMAN's map libraries | GitHub Actions (HAND from Copernicus GLO-30), shown on the public map with a slider | ✅ |
 | **Flood-prone areas** in three classes, checked with 34,661 household answers near the Msimbazi | Height above the nearest river (Copernicus GLO-30) plus 12 rainy seasons of Sentinel-1 radar ([how it works](docs/flood-prone.md)) | ✅ |
 | River gauges with NC FIMAN-style ratings (Normal, Monitor, Minor, Moderate, Major), trend and 7-day forecast peak | GloFAS virtual gauges via Open-Meteo, on the map and feeding alerts | ✅ |

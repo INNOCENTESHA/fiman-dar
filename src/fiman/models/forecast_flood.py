@@ -3,12 +3,13 @@
 Every few hours the hourly rainfall that has fallen over the last two days and the forecast
 for the next three days (Open-Meteo: GFS, ECMWF IFS and DWD ICON) are rained onto the terrain.
 The terrain is cut along ridges, never across a river: each domain (config/flood_domains.geojson,
-from fiman.library.basins) is one or more whole river basins, and each island is one domain. All domains run
-side by side on GitHub Actions. Each gets the rain of the weather-model run whose total over it is the middle
-of the three, so one outlier model does not drive the map. What soaks into the ground is taken off
-first, by land cover, soil and the rain of the five days before (SCS curve number, the same as
-fiman.catchments), so the model gets only the water that runs off. The model only runs when rain
-that could cause flooding has fallen or is forecast, for the mainland and for each island apart.
+from fiman.library.basins) is one or more whole river basins; Pemba is one domain and Unguja two.
+All domains run side by side on GitHub Actions. Each gets the rain of the weather-model run whose
+total over it is the middle of the three, so one outlier model does not drive the map. What soaks
+into the ground is taken off first, by land cover, soil and the rain of the five days before (SCS
+curve number, the same as fiman.catchments), so the model gets only the water that runs off. The
+model only runs when rain that could cause flooding has fallen or is forecast, for the mainland and
+for each island apart.
 
     python -m fiman.models.forecast_flood rain --out rain.json          # fetch + decide
     python -m fiman.models.forecast_flood tile --rain rain.json --tile city --bin lisflood --out out
@@ -51,25 +52,29 @@ def settings() -> dict:
 def domains() -> list[dict]:
     """Whole river basins that run together: id, region, resolution, shape, and the box around it with sea.
 
-    An island is one domain, from sea to sea, without its porous ground (`sinks`), where rain runs away
-    underground."""
+    An island is one domain, from sea to sea. Ground so porous that it has no streams (`no_streams`) is a
+    domain of its own: there far more of the rain soaks in. What crosses the line between the two is
+    lost to both (`beyond`: the other domain)."""
     from shapely import union_all
     from shapely.geometry import Polygon, shape
 
     geo = json.loads((config.CONFIG_DIR / "flood_domains.geojson").read_text(encoding="utf-8"))
-    parts = [(config.MAINLAND, p["id"], p["resolution_m"], shape(f["geometry"]), None)
+    parts = [(config.MAINLAND, p["id"], p["resolution_m"], shape(f["geometry"]), None, False)
              for f in geo["features"] for p in [f["properties"]]]
     for island in config.ISLANDS:
         land = json.loads((config.web_folder("prone", island) / "region.geojson").read_text(encoding="utf-8"))
         porous = config.region_settings("basins", island).get("no_streams", [])
-        sinks = union_all([Polygon(ring) for ring in porous])
-        parts.append((island, island, config.load_aoi(island)["flood_resolution_m"],
-                      shape(land["features"][0]["geometry"]).difference(sinks), sinks))
+        land = shape(land["features"][0]["geometry"])
+        rock = land.intersection(union_all([Polygon(ring) for ring in porous]))
+        rest, res = land.difference(rock), config.load_aoi(island)["flood_resolution_m"]
+        parts.append((island, island, res, rest, rock, False))
+        if not rock.is_empty:
+            parts.append((island, f"{island}-coral", res, rock, rest, True))
     out = []
-    for region, name, res, g, sinks in parts:
+    for region, name, res, g, beyond, porous in parts:
         w, s, e, n = g.bounds
-        out.append({"id": name, "region": region, "resolution_m": float(res), "shape": g, "sinks": sinks,
-                    "box": [w - SEA_DEG, s - SEA_DEG, e + SEA_DEG, n + SEA_DEG]})
+        out.append({"id": name, "region": region, "resolution_m": float(res), "shape": g, "beyond": beyond,
+                    "porous": porous, "box": [w - SEA_DEG, s - SEA_DEG, e + SEA_DEG, n + SEA_DEG]})
     return out
 
 
@@ -263,14 +268,18 @@ def load_terrain(domain: list[float], crs: str, res: float):
     return dem, affine, wc
 
 
-def ground_cn(area, box: list[float], region: str) -> dict[float, float]:
-    """Share of a domain's ground by curve number, roofs and paving apart (as in fiman.catchments)."""
+def ground_cn(area, box: list[float], region: str, porous: bool = False) -> dict[float, float]:
+    """Share of a domain's ground by curve number, roofs and paving apart (as in fiman.catchments). `porous`
+    ground takes in water as the most open soils do (group A), whatever the soil map says."""
     from rasterio.features import geometry_mask
 
     from fiman.catchments import build
 
     dem, tr, cover, soil = build.load(box)
-    cn, sealed, _ = build.curve_numbers(cover, soil, config.region_settings("catchments", region))
+    cfg = config.region_settings("catchments", region)
+    if porous:
+        cfg = {**cfg, "curve_numbers": {k: [row[0]] * 4 for k, row in cfg["curve_numbers"].items()}}
+    cn, sealed, _ = build.curve_numbers(cover, soil, cfg)
     inside = geometry_mask([area], dem.shape, tr, invert=True) & (dem > -9000)
     values, at = np.unique(cn[inside], return_inverse=True)
     share = np.bincount(at, weights=1 - sealed[inside]) / inside.sum()
@@ -317,10 +326,10 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
     keep = ~sea & geometry_mask([transform(to_crs, dom["shape"])], dem.shape, affine, all_touched=True,
                                 invert=True)
     dem = np.where(np.isfinite(dem), dem, 0.0).astype("float32")
-    if dom["sinks"]:  # water that reaches porous ground is gone, as in the sea
-        sink = ~sea & geometry_mask([transform(to_crs, dom["sinks"])], dem.shape, affine, invert=True)
-        sea, keep = sea | sink, keep & ~sink
-        dem[sink] = 0.0
+    if dom["beyond"]:  # water that crosses into the island's other domain is gone, as in the sea
+        gone = ~sea & geometry_mask([transform(to_crs, dom["beyond"])], dem.shape, affine, invert=True)
+        sea, keep = sea | gone, keep & ~gone
+        dem[gone] = 0.0
     dem = np.where(keep | sea, dem, WALL_M).astype("float32")
     dem = lf.open_rivers(dem, sea, river_cells(dem.shape, affine, crs) & keep)
     dem = lf.level_hollows(dem, sea, lc["small_hollow_km2"] * 1e6 / res**2)
@@ -333,7 +342,9 @@ def run_tile(rain: dict, tile_id: str, binary: Path, out: Path, work: Path, max_
     (run_dir / "domain.bci").write_text(lf.bci_file(xll, yll, xll + cols * res, yll + rows * res))
     model, rates, before = domain_rain(of_region(rain, region), dom["shape"])
     wet = hy.wetness(before)
-    run = runoff(rates, ground_cn(dom["shape"], dom["box"], region), wet)
+    if dom["porous"]:  # its openings do not fill up in a wet week, as the pores of soil do
+        wet = min(wet, 0.0)
+    run = runoff(rates, ground_cn(dom["shape"], dom["box"], region, dom["porous"]), wet)
     (run_dir / "f.rain").write_text(rain_series_file(run))
     run_s, save_s = len(rates) * 3600, int(fc["save_hours"]) * 3600
     par = lf.par_file("f", run_s, 0.0)  # soaking in is already taken off
